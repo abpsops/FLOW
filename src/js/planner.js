@@ -47,6 +47,21 @@ function planSchedule(inp) {
     cursor = _vesselJobETC(ovStart, ov, undefined, undefined, P);
   }
   delayed.filter(dv => !placed.has(dv)).forEach(dv => sequence.push(dv));
+  // Supply order set by hand (the schedule's No.): a vessel numbered N goes to
+  // place N, the others keep their order around it; each barge then supplies in
+  // this order (a vessel due earlier waits for one numbered before it).
+  if (sequence.some(v => v.seqNo > 0)) {
+    const n = sequence.length, slot = new Array(n).fill(null);
+    sequence.filter(v => v.seqNo > 0).sort((a, b) => a.seqNo - b.seqNo).forEach(v => {
+      let p = Math.min(v.seqNo, n) - 1;
+      while (p < n && slot[p]) p++;           // two typed the same: the next place
+      if (p >= n) { p = n - 1; while (slot[p]) p--; }
+      slot[p] = v;
+    });
+    const rest = sequence.filter(v => !(v.seqNo > 0));
+    for (let i = 0, k = 0; i < n; i++) if (!slot[i]) slot[i] = rest[k++];
+    sequence.splice(0, n, ...slot);
+  }
 
   const bargeState = {};
   barges.forEach(b => {
@@ -141,7 +156,7 @@ function planSchedule(inp) {
     // Time-frame ETA rides along on the item (only when set): eta = frame start.
     if (v.sts) rangeF.sts = true;          // ship-to-ship supply — rides along for display only
     if (v.etaWin) { rangeF.etaWin = v.etaWin; rangeF.supplyHrs = P.hoseHrs + Math.max(v.vq / (barge.vtph || 300), v.mq / (barge.mtph || 100)); }
-    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}));
+    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}, v.seqNo > 0 ? { manualNo: true } : {}));
     bs.rv=rva; bs.rm=rma;
     totV+=sv; totM+=sm;
   }
@@ -485,8 +500,30 @@ function buildVoyRows(items) {
       ? `<span style="color:var(--purple);font-style:italic">${_itemEtaTxt(item)} <span style="font-size:9px;font-weight:700">(NO FIRM ETA)</span></span>`
       : _itemEtaTxt(item);
     const chkCell = `<td style="text-align:center;padding:6px 4px"><input type="checkbox" class="voy-print-chk" data-sno="${esc(item.sno)}" checked style="width:15px;height:15px;accent-color:var(--azure);cursor:pointer" title="Include in print"></td>`;
-    return `<tr${cls}>${chkCell}<td class="sno">${esc(item.sno)}</td><td><strong>${esc(item.name)}</strong><span data-sts-slot>${_stsTag({ sts: _stsOf(stsL, item) })}</span></td><td style="font-size:11px;font-weight:700;font-family:DM Mono,monospace">${esc(areaS)}</td><td>${fo}</td><td>${mo}</td><td style="font-size:11px">${esc(item.spec||'—')}</td><td>${lcStr}</td><td>${etaDisplay}</td><td>${fmt24(item.bargeStart)}</td><td>${fmt24(item.etc)}</td><td>${pl}</td><td>${st}</td><td>${paqT}</td><td>${esc(item.agent||'—')}</td><td style="font-size:11px">${_bargeDot(item.bargeLabel, cmapV)}${esc(item.bargeLabel||'—')}</td><td style="font-size:11px">${esc(item.mani||'—')}</td></tr>`;
+    const noCell = item.nomUid && !(typeof isTrader === 'function' && isTrader())
+      ? `<td class="sno"><span class="voy-sno${item.manualNo ? ' is-manual' : ''}" role="button" tabindex="0" onclick="editSupplyNo('${escJs(item.nomUid)}')" title="${item.manualNo ? 'Supply order set by hand' : 'Supply order'} — click to change">${esc(item.sno)}</span></td>`
+      : `<td class="sno">${esc(item.sno)}</td>`;
+    return `<tr${cls}>${chkCell}${noCell}<td><strong>${esc(item.name)}</strong><span data-sts-slot>${_stsTag({ sts: _stsOf(stsL, item) })}</span></td><td style="font-size:11px;font-weight:700;font-family:DM Mono,monospace">${esc(areaS)}</td><td>${fo}</td><td>${mo}</td><td style="font-size:11px">${esc(item.spec||'—')}</td><td>${lcStr}</td><td>${etaDisplay}</td><td>${fmt24(item.bargeStart)}</td><td>${fmt24(item.etc)}</td><td>${pl}</td><td>${st}</td><td>${paqT}</td><td>${esc(item.agent||'—')}</td><td style="font-size:11px">${_bargeDot(item.bargeLabel, cmapV)}${esc(item.bargeLabel||'—')}</td><td style="font-size:11px">${esc(item.mani||'—')}</td></tr>`;
   }).join('');
+}
+
+// Supply order by hand: the No. typed puts the vessel at that place in the
+// schedule (each barge supplies in this order); empty = automatic again.
+function _seqNoOf(x) { const n = Math.floor(Number(x)); return n > 0 && n < 1000 ? n : 0; }
+function editSupplyNo(nomUid) {
+  if (typeof isTrader === 'function' && isTrader()) return;
+  const item = (_lastSched || []).find(x => x.nomUid === nomUid);
+  const card = [...document.querySelectorAll('.vcard[id^="vessel-"]')].find(c => c.dataset.nomUid === nomUid);
+  if (!item || !card) { alert('This vessel\'s nomination card was not found — generate the schedule again.'); return; }
+  const ans = prompt(item.name + ' — supply order No. (now ' + item.sno + ').\nType the number it should be supplied as; the others follow in their order.' + (item.manualNo ? '\nLeave empty to go back to the automatic order.' : ''), item.manualNo ? String(item.sno) : '');
+  if (ans === null) return;
+  const n = _seqNoOf(ans);
+  if (String(ans).trim() && !n) { alert('Type a number (1, 2, 3 …), or leave it empty for the automatic order.'); return; }
+  if (n === _seqNoOf(card._seqNo)) return;
+  card._seqNo = n;
+  if (typeof saveSharedState === 'function') saveSharedState();
+  calculate();
+  if (typeof showToast === 'function') showToast(n ? item.name + ' set to No. ' + n + ' — the barge supplies in this order; times recalculated.' : item.name + ' back to the automatic order.', 'success', 7000);
 }
 
 function toggleAllVoyPrint(checked) {

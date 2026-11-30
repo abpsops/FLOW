@@ -347,13 +347,14 @@ function _dealDateYmd(v) {
   const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10), dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? s : ''; // a real day (no 31 Feb)
 }
-// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom — each only when set.
+// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom, seqNo — each only when set.
 function _cardExtraFields(id) {
   const out = {}, card = document.getElementById('vessel-' + id);
   const dd = _dealDateYmd((document.getElementById('v' + id + '-dealdate') || {}).value);
   if (dd) out.dealDate = dd;
   if (card && Array.isArray(card._dupOk) && card._dupOk.length) out.dupOk = card._dupOk.slice();
   if (card && Array.isArray(card._mergedFrom) && card._mergedFrom.length) out.mergedFrom = _deepClone(card._mergedFrom);
+  if (card && _seqNoOf(card._seqNo)) out.seqNo = _seqNoOf(card._seqNo);
   return out;
 }
 // The Deal Done Date of a nomination (by nomUid, else by name) — '' when none.

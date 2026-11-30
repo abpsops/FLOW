@@ -94,3 +94,7 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .ld-removed-what{flex:1;min-width:220px}
 .ld-removed-when{color:var(--muted);font-size:11px}
 .ld-removed-done{color:var(--green);font-weight:700}
+/* Schedule No. — click to set the supply order by hand */
+.voy-sno{cursor:pointer;display:inline-block;min-width:22px;padding:2px 6px;border-radius:6px;border:1px dashed transparent}
+.voy-sno:hover,.voy-sno:focus{border-color:var(--azure-bd,#9cc3ee);background:var(--azure-lt,#eaf3fd);color:var(--azure,#1f6fd1);outline:none}
+.voy-sno.is-manual{color:var(--azure,#1f6fd1);border-color:var(--azure-bd,#9cc3ee);background:var(--azure-lt,#eaf3fd)}

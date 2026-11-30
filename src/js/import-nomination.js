@@ -432,6 +432,7 @@ function addVessel(def = {}) {
   // Duplicates page: the cards this one was confirmed to be a separate call from, and the cards merged into it
   c._dupOk = Array.isArray(def.dupOk) ? def.dupOk.filter(function(x) { return typeof x === 'string' && x; }) : [];
   c._mergedFrom = Array.isArray(def.mergedFrom) ? _deepClone(def.mergedFrom).filter(_isPlainObj) : [];
+  c._seqNo = _seqNoOf(def.seqNo); // supply order set by hand on the schedule (No.), 0 = automatic
   if (sts) c.setAttribute('data-sts', '1');
   // Every field value below is user/sync data — esc() it (see esc() header).
   c.innerHTML = `
@@ -679,7 +680,7 @@ function getVessels(quiet) {
     const sts     = _cardSts(id);
     out.push({id, name, sts, lc, eta, effectiveETA, vq, mq, type, spec, agent, mani, area, isDelayed, isEarly, noFirmETA, paq, bargeId, lcOnly, held,
               refuel: refuelChk && (rfv>0||rfm>0), rfv, rfm, rfvr, rfmr, nomUid, imo, mmsi, remarks, etaWin, winHrs,
-              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null});
+              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null, seqNo: _seqNoOf(c._seqNo)});
   });
   return out;
 }
