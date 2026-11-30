@@ -3,7 +3,7 @@
    • clicking a vessel's No. and typing N puts it at place N; the others keep their order around it
    • the barge supplies in that order: times are recalculated (a vessel due earlier waits for it)
    • the number is saved with the nomination (cloud, another device); the No. shows it was set by hand
-   • empty = back to the automatic order; a trader cannot change it
+   • empty = back to the automatic order; ↺ Reset order clears a barge's numbers; a trader cannot change it
    node suites/fix2/supply-order.test.js [appDir] */
 const path = require('path');
 if (process.argv[2]) process.env.APP_DIR = path.resolve(process.argv[2]);
@@ -86,6 +86,26 @@ function seed(vessels) {
     await setNo(A.page, 'JIAOLONG', 'abc');
     const s4 = await A.page.evaluate(() => window.__alerts.slice());
     check('S1 not a number: says so, nothing changes', s4.some(a => /Type a number/.test(a)) && cloudSeq(db)['JIAOLONG'] === null, s4);
+  });
+
+  await scenario('S4 reset the order', async (openT) => {
+    const db = H.createDb({ workspace: seed(SHIPS()), realtime: false });
+    const A = await openT(db, 'user-operator');
+    await generate(A.page);
+    const btns = () => A.page.evaluate(() => ({ b1: !!document.querySelector('#voy-tab-1 .voy-reset-order'), b2: !!document.querySelector('#voy-tab-2 .voy-reset-order') }));
+    const r0 = await btns();
+    check('S4 no Reset order while nothing is set by hand', !r0.b1 && !r0.b2, r0);
+    await setNo(A.page, 'JIAOLONG', '1');
+    await setNo(A.page, 'VILA DO CONDE', '2');
+    const r1 = await btns();
+    check('S4 each barge with a number set by hand shows ↺ Reset order', r1.b1 && r1.b2, r1);
+    await A.page.evaluate(async () => { window.__confirms = []; window.confirm = m => { window.__confirms.push(String(m)); return true; }; document.querySelector('#voy-tab-1 .voy-reset-order').click(); await new Promise(r => setTimeout(r, 300)); await _waitForSaveIdle(); });
+    const s = await state(A.page), r2 = await btns(), conf = await A.page.evaluate(() => window.__confirms.slice());
+    check('S4 Reset order on FNSA 10 (asked first) puts FNSA 10 back by ETA; FNSA 11 keeps its number', /Reset the supply order of FNSA 10\?/.test(conf[0] || '') && /JIAOLONG/.test(conf[0]) && cloudSeq(db)['JIAOLONG'] === null && cloudSeq(db)['VILA DO CONDE'] === 2 && s.t['AL SHAHEEN'].start === at(10) && s.t['JIAOLONG'].start === at(30) && !r2.b1 && r2.b2, { conf, cloud: cloudSeq(db), r2, t: s.t });
+    const T = await openT(db, 'user-trader');
+    await generate(T.page);
+    const t = await T.page.evaluate(() => document.querySelectorAll('.voy-reset-order').length);
+    check('S4 a trader has no Reset order', t === 0, t);
   });
 
   await scenario('S2 trader', async (openT) => {

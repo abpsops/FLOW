@@ -776,7 +776,7 @@ async function downloadVoyageSchedulePNG() {
   // such button for the duration of the capture, then restore them all
   // afterward exactly as they were (this never disables or removes the
   // PDF button from the live page, only from the screenshot).
-  const pdfBtns = Array.from(card.querySelectorAll('button[onclick^="downloadBargePDF"]'));
+  const pdfBtns = Array.from(card.querySelectorAll('button[onclick^="downloadBargePDF"], button.voy-reset-order'));
   const pdfBtnOrigDisplay = pdfBtns.map(b => b.style.display);
   pdfBtns.forEach(b => { b.style.display = 'none'; });
   // The barge colours are for the screen: the image keeps the plain tabs and names.

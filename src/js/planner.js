@@ -419,7 +419,8 @@ function renderBargeTabsAndTL(sched, barges) {
       bargeKeys.forEach((bid,i) => {
         const activeItems = filterActive(bargeGroups[bid].items);
         vtHtml += `<div id="voy-tab-${bid}" style="${i>0?'display:none':''}">
-          <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px">
+            ${_resetOrderBtn(activeItems, bid)}
             <button onclick="downloadBargePDF('${escJs(bid)}', this)" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;background:var(--ink-solid);color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               Download ${esc(bargeGroups[bid].name)} PDF
@@ -433,7 +434,8 @@ function renderBargeTabsAndTL(sched, barges) {
       const singleBid = bargeKeys[0];
       const bargeName = singleBid ? (bargeGroups[singleBid]?.name || 'Barge') : 'Barge';
       voyWrap.innerHTML = `
-        <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px">
+          ${_resetOrderBtn(filterActive(sched), singleBid)}
           <button onclick="downloadBargePDF('${escJs(singleBid)}', this)" style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;background:var(--ink-solid);color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             Download ${esc(bargeName)} PDF
@@ -524,6 +526,26 @@ function editSupplyNo(nomUid) {
   if (typeof saveSharedState === 'function') saveSharedState();
   calculate();
   if (typeof showToast === 'function') showToast(n ? item.name + ' set to No. ' + n + ' — the barge supplies in this order; times recalculated.' : item.name + ' back to the automatic order.', 'success', 7000);
+}
+
+// "↺ Reset order" above a barge's table: only while a number set by hand is in it.
+function _resetOrderBtn(items, bid) {
+  if (typeof isTrader === 'function' && isTrader()) return '';
+  const n = (items || []).filter(x => x.manualNo).length;
+  if (!n) return '';
+  return `<button class="voy-reset-order" onclick="resetSupplyOrder('${escJs(String(bid))}')" title="Clear the supply order set by hand on this barge (${n}) and plan it automatically again">↺ Reset order</button>`;
+}
+function resetSupplyOrder(bid) {
+  if (typeof isTrader === 'function' && isTrader()) return;
+  const b = (_bargeConfig || []).find(x => String(x.id) === String(bid));
+  const items = (_lastSched || []).filter(x => x.manualNo && (!b || x.bargeLabel === b.name));
+  const uids = new Set(items.map(x => x.nomUid).filter(Boolean));
+  if (!uids.size) return;
+  if (!confirm('Reset the supply order' + (b ? ' of ' + b.name : '') + '?\n' + items.map(x => x.name).join(', ') + ' go back to the automatic order (by ETA).')) return;
+  document.querySelectorAll('.vcard[id^="vessel-"]').forEach(c => { if (uids.has(c.dataset.nomUid)) c._seqNo = 0; });
+  if (typeof saveSharedState === 'function') saveSharedState();
+  calculate();
+  if (typeof showToast === 'function') showToast('Supply order' + (b ? ' of ' + b.name : '') + ' reset — planned automatically again.', 'success', 6000);
 }
 
 function toggleAllVoyPrint(checked) {
