@@ -11376,7 +11376,7 @@ function disconnectSync() {}
    leaves out on purpose when it is cleared (qtyMin…, etaWin, sts, mmsi), saves
    exactly as the card says. A new field goes into its list in the build that
    starts writing it. */
-const _VESSEL_KEYS = ['nomUid', 'name', 'imo', 'mmsi', 'area', 'type', 'qty', 'mgo', 'qtyMin', 'qtyMax', 'mgoMin', 'mgoMax', 'spec', 'agent', 'manifold', 'remarks', 'lc', 'eta', 'etaWin', 'paq', 'bargeId', 'refuelChk', 'rfv', 'rfm', 'rfvr', 'rfmr', 'sts', 'lcOnly', 'dealDate', 'dupOk', 'mergedFrom'];
+const _VESSEL_KEYS = ['nomUid', 'name', 'imo', 'mmsi', 'area', 'type', 'qty', 'mgo', 'qtyMin', 'qtyMax', 'mgoMin', 'mgoMax', 'spec', 'agent', 'manifold', 'remarks', 'lc', 'eta', 'etaWin', 'paq', 'bargeId', 'refuelChk', 'rfv', 'rfm', 'rfvr', 'rfmr', 'sts', 'lcOnly', 'dealDate', 'dupOk', 'mergedFrom', 'seqNo'];
 // buf: legacy single buffer (read as vbuf/mbuf); _robBakedAt, receivedV/M: retired; _robGuardApplied: applyState's marker.
 const _BARGE_KEYS = ['id', 'name', 'vcap', 'mcap', 'vrob', 'mrob', 'vbuf', 'mbuf', 'vtph', 'mtph', 'vrfr', 'mrfr', 'color', 'email', 'buf', '_robBakedAt', 'receivedV', 'receivedM', '_robGuardApplied'];
 function _newerBuildFields(def, known) {
@@ -14820,13 +14820,14 @@ function _dealDateYmd(v) {
   const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10), dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? s : ''; // a real day (no 31 Feb)
 }
-// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom — each only when set.
+// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom, seqNo — each only when set.
 function _cardExtraFields(id) {
   const out = {}, card = document.getElementById('vessel-' + id);
   const dd = _dealDateYmd((document.getElementById('v' + id + '-dealdate') || {}).value);
   if (dd) out.dealDate = dd;
   if (card && Array.isArray(card._dupOk) && card._dupOk.length) out.dupOk = card._dupOk.slice();
   if (card && Array.isArray(card._mergedFrom) && card._mergedFrom.length) out.mergedFrom = _deepClone(card._mergedFrom);
+  if (card && _seqNoOf(card._seqNo)) out.seqNo = _seqNoOf(card._seqNo);
   return out;
 }
 // The Deal Done Date of a nomination (by nomUid, else by name) — '' when none.
@@ -16345,6 +16346,7 @@ function addVessel(def = {}) {
   // Duplicates page: the cards this one was confirmed to be a separate call from, and the cards merged into it
   c._dupOk = Array.isArray(def.dupOk) ? def.dupOk.filter(function(x) { return typeof x === 'string' && x; }) : [];
   c._mergedFrom = Array.isArray(def.mergedFrom) ? _deepClone(def.mergedFrom).filter(_isPlainObj) : [];
+  c._seqNo = _seqNoOf(def.seqNo); // supply order set by hand on the schedule (No.), 0 = automatic
   if (sts) c.setAttribute('data-sts', '1');
   // Every field value below is user/sync data — esc() it (see esc() header).
   c.innerHTML = `
@@ -16592,7 +16594,7 @@ function getVessels(quiet) {
     const sts     = _cardSts(id);
     out.push({id, name, sts, lc, eta, effectiveETA, vq, mq, type, spec, agent, mani, area, isDelayed, isEarly, noFirmETA, paq, bargeId, lcOnly, held,
               refuel: refuelChk && (rfv>0||rfm>0), rfv, rfm, rfvr, rfmr, nomUid, imo, mmsi, remarks, etaWin, winHrs,
-              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null});
+              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null, seqNo: _seqNoOf(c._seqNo)});
   });
   return out;
 }
@@ -16691,6 +16693,21 @@ function planSchedule(inp) {
     cursor = _vesselJobETC(ovStart, ov, undefined, undefined, P);
   }
   delayed.filter(dv => !placed.has(dv)).forEach(dv => sequence.push(dv));
+  // Supply order set by hand (the schedule's No.): a vessel numbered N goes to
+  // place N, the others keep their order around it; each barge then supplies in
+  // this order (a vessel due earlier waits for one numbered before it).
+  if (sequence.some(v => v.seqNo > 0)) {
+    const n = sequence.length, slot = new Array(n).fill(null);
+    sequence.filter(v => v.seqNo > 0).sort((a, b) => a.seqNo - b.seqNo).forEach(v => {
+      let p = Math.min(v.seqNo, n) - 1;
+      while (p < n && slot[p]) p++;           // two typed the same: the next place
+      if (p >= n) { p = n - 1; while (slot[p]) p--; }
+      slot[p] = v;
+    });
+    const rest = sequence.filter(v => !(v.seqNo > 0));
+    for (let i = 0, k = 0; i < n; i++) if (!slot[i]) slot[i] = rest[k++];
+    sequence.splice(0, n, ...slot);
+  }
 
   const bargeState = {};
   barges.forEach(b => {
@@ -16785,7 +16802,7 @@ function planSchedule(inp) {
     // Time-frame ETA rides along on the item (only when set): eta = frame start.
     if (v.sts) rangeF.sts = true;          // ship-to-ship supply — rides along for display only
     if (v.etaWin) { rangeF.etaWin = v.etaWin; rangeF.supplyHrs = P.hoseHrs + Math.max(v.vq / (barge.vtph || 300), v.mq / (barge.mtph || 100)); }
-    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}));
+    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}, v.seqNo > 0 ? { manualNo: true } : {}));
     bs.rv=rva; bs.rm=rma;
     totV+=sv; totM+=sm;
   }
@@ -17129,8 +17146,30 @@ function buildVoyRows(items) {
       ? `<span style="color:var(--purple);font-style:italic">${_itemEtaTxt(item)} <span style="font-size:9px;font-weight:700">(NO FIRM ETA)</span></span>`
       : _itemEtaTxt(item);
     const chkCell = `<td style="text-align:center;padding:6px 4px"><input type="checkbox" class="voy-print-chk" data-sno="${esc(item.sno)}" checked style="width:15px;height:15px;accent-color:var(--azure);cursor:pointer" title="Include in print"></td>`;
-    return `<tr${cls}>${chkCell}<td class="sno">${esc(item.sno)}</td><td><strong>${esc(item.name)}</strong><span data-sts-slot>${_stsTag({ sts: _stsOf(stsL, item) })}</span></td><td style="font-size:11px;font-weight:700;font-family:DM Mono,monospace">${esc(areaS)}</td><td>${fo}</td><td>${mo}</td><td style="font-size:11px">${esc(item.spec||'—')}</td><td>${lcStr}</td><td>${etaDisplay}</td><td>${fmt24(item.bargeStart)}</td><td>${fmt24(item.etc)}</td><td>${pl}</td><td>${st}</td><td>${paqT}</td><td>${esc(item.agent||'—')}</td><td style="font-size:11px">${_bargeDot(item.bargeLabel, cmapV)}${esc(item.bargeLabel||'—')}</td><td style="font-size:11px">${esc(item.mani||'—')}</td></tr>`;
+    const noCell = item.nomUid && !(typeof isTrader === 'function' && isTrader())
+      ? `<td class="sno"><span class="voy-sno${item.manualNo ? ' is-manual' : ''}" role="button" tabindex="0" onclick="editSupplyNo('${escJs(item.nomUid)}')" title="${item.manualNo ? 'Supply order set by hand' : 'Supply order'} — click to change">${esc(item.sno)}</span></td>`
+      : `<td class="sno">${esc(item.sno)}</td>`;
+    return `<tr${cls}>${chkCell}${noCell}<td><strong>${esc(item.name)}</strong><span data-sts-slot>${_stsTag({ sts: _stsOf(stsL, item) })}</span></td><td style="font-size:11px;font-weight:700;font-family:DM Mono,monospace">${esc(areaS)}</td><td>${fo}</td><td>${mo}</td><td style="font-size:11px">${esc(item.spec||'—')}</td><td>${lcStr}</td><td>${etaDisplay}</td><td>${fmt24(item.bargeStart)}</td><td>${fmt24(item.etc)}</td><td>${pl}</td><td>${st}</td><td>${paqT}</td><td>${esc(item.agent||'—')}</td><td style="font-size:11px">${_bargeDot(item.bargeLabel, cmapV)}${esc(item.bargeLabel||'—')}</td><td style="font-size:11px">${esc(item.mani||'—')}</td></tr>`;
   }).join('');
+}
+
+// Supply order by hand: the No. typed puts the vessel at that place in the
+// schedule (each barge supplies in this order); empty = automatic again.
+function _seqNoOf(x) { const n = Math.floor(Number(x)); return n > 0 && n < 1000 ? n : 0; }
+function editSupplyNo(nomUid) {
+  if (typeof isTrader === 'function' && isTrader()) return;
+  const item = (_lastSched || []).find(x => x.nomUid === nomUid);
+  const card = [...document.querySelectorAll('.vcard[id^="vessel-"]')].find(c => c.dataset.nomUid === nomUid);
+  if (!item || !card) { alert('This vessel\'s nomination card was not found — generate the schedule again.'); return; }
+  const ans = prompt(item.name + ' — supply order No. (now ' + item.sno + ').\nType the number it should be supplied as; the others follow in their order.' + (item.manualNo ? '\nLeave empty to go back to the automatic order.' : ''), item.manualNo ? String(item.sno) : '');
+  if (ans === null) return;
+  const n = _seqNoOf(ans);
+  if (String(ans).trim() && !n) { alert('Type a number (1, 2, 3 …), or leave it empty for the automatic order.'); return; }
+  if (n === _seqNoOf(card._seqNo)) return;
+  card._seqNo = n;
+  if (typeof saveSharedState === 'function') saveSharedState();
+  calculate();
+  if (typeof showToast === 'function') showToast(n ? item.name + ' set to No. ' + n + ' — the barge supplies in this order; times recalculated.' : item.name + ' back to the automatic order.', 'success', 7000);
 }
 
 function toggleAllVoyPrint(checked) {
@@ -28659,6 +28698,10 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .ld-removed-what{flex:1;min-width:220px}
 .ld-removed-when{color:var(--muted);font-size:11px}
 .ld-removed-done{color:var(--green);font-weight:700}
+/* Schedule No. — click to set the supply order by hand */
+.voy-sno{cursor:pointer;display:inline-block;min-width:22px;padding:2px 6px;border-radius:6px;border:1px dashed transparent}
+.voy-sno:hover,.voy-sno:focus{border-color:var(--azure-bd,#9cc3ee);background:var(--azure-lt,#eaf3fd);color:var(--azure,#1f6fd1);outline:none}
+.voy-sno.is-manual{color:var(--azure,#1f6fd1);border-color:var(--azure-bd,#9cc3ee);background:var(--azure-lt,#eaf3fd)}
 </style>
 
 <script>
