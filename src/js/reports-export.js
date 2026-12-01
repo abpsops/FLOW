@@ -358,20 +358,57 @@ function _rptSupplyDay(r) {
   if (r._noRealDate) { const d = r.dateStr ? parseDT(r.dateStr) : null; return d && !isNaN(d) ? _localDateInputStr(d) : ''; }
   return r.supplyDate ? _localDateInputStr(_parseDateLocal(r.supplyDate)) : '';
 }
+/* The Monthly Report's letter top and signature bottom (Excel and PDF).
+   FUJ Only → to the Harbour Master, Port of Fujairah ("BUNKER SUPPLY AT FUJAIRAH
+   OFFSHORE ANCHORAGE / NOVEMBER YEAR 2026"); KFK Only and All Ports → "MONTHLY
+   BUNKERING REPORT OF MT FNSA 10 & MT FNSA 11 … for the Month of NOV 2026: -".
+   Below the total: Signature / Name / Title. */
+const _RPT_MONTHS_FULL = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+const _RPT_SIGN = { name: 'ALTAF  SIDDIQUI', title: 'OPERATION MANAGER' };
+function _rptOrdinalDate(d) { // "01ST DECEMBER 2026"
+  const n = d.getDate(), t = n % 100;
+  const suf = (t >= 11 && t <= 13) ? 'TH' : ({ 1: 'ST', 2: 'ND', 3: 'RD' })[n % 10] || 'TH';
+  return String(n).padStart(2, '0') + suf + ' ' + _RPT_MONTHS_FULL[d.getMonth()] + ' ' + d.getFullYear();
+}
+function _rptLetter(period, port, rows) {
+  const up = d => String(d.getDate()).padStart(2, '0') + ' ' + MO[d.getMonth()].toUpperCase() + ' ' + d.getFullYear();
+  // the barges on Barge Fleet (all of them: "our barges"), else those in the report
+  let fleet = [];
+  try { fleet = typeof getBarges === 'function' ? getBarges() : []; } catch (e) {}
+  if (!fleet.length && typeof _bargeConfig !== 'undefined' && _bargeConfig) fleet = _bargeConfig;
+  const names = [...new Set(fleet.map(b => String(b.name || '').trim()).filter(Boolean))];
+  const barges = names.length ? names : [...new Set(rows.map(r => r.bargeLabel).filter(Boolean))];
+  const mt = n => /^M\.?\s*T\b/i.test(n) ? n : 'MT ' + n;
+  if (port === 'FUJ') return {
+    kind: 'hm', date: 'Date : ' + _rptOrdinalDate(new Date()), to: ['To,', 'The  Harbour Master', 'Port of Fujairah'],
+    title: 'BUNKER SUPPLY AT  FUJAIRAH OFFSHORE ANCHORAGE',
+    period: period.mode === 'month' ? _RPT_MONTHS_FULL[period.mon] + ' YEAR ' + period.yr : up(period.from) + ' TO ' + up(period.to),
+  };
+  return {
+    kind: 'kfk', titleLead: 'MONTHLY BUNKERING REPORT OF ', titleBarges: barges.map(mt).join(' & '),
+    title: 'MONTHLY BUNKERING REPORT OF ' + barges.map(mt).join(' & '),
+    intro: 'Please find below the Bunkering Report of our Barges – ' + barges.map((n, i) => i ? n : mt(n)).join(' & ')
+      + (period.mode === 'month' ? ' for the Month of ' + MO[period.mon].toUpperCase() + ' ' + period.yr : ' for ' + up(period.from) + ' to ' + up(period.to)) + ': -',
+  };
+}
+
 async function downloadMonthlyReport(btnEl) {
-  let rows, rangeLabel;
+  let rows, rangeLabel, period;
   if (_reportMode==='range') {
     const fromVal=document.getElementById('report-from')?.value,toVal=document.getElementById('report-to')?.value;
     const fromD=fromVal?parseDT(fromVal):null,toD=toVal?parseDT(toVal):null;
     if(!fromD||!toD){alert('Select a From and To date.');return;}
     const toEnd=new Date(toD.getFullYear(),toD.getMonth(),toD.getDate(),23,59,59);
     rows=getRowsByRange(fromD,toEnd,_reportPort);rangeLabel=`${fmtShort(fromD)}-${fmtShort(toD)}_${toD.getFullYear()}`;
+    period={mode:'range',from:fromD,to:toD};
   } else {
     const mon=parseInt(document.getElementById('report-month').value),yr=parseInt(document.getElementById('report-year').value);
     rows=getMonthlyRows(mon,yr,_reportPort);rangeLabel=`${MO[mon]}_${yr}`;
+    period={mode:'month',mon,yr};
   }
   if (_reportPort !== 'ALL') rangeLabel += `_${_reportPort}`;
   if (!rows.length){alert('No supplies in selected period.');return;}
+  const L = _rptLetter(period, _reportPort, rows);
 
   const origLabel = btnEl ? btnEl.innerHTML : '';
   if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = 'Preparing…'; }
@@ -380,27 +417,43 @@ async function downloadMonthlyReport(btnEl) {
   try {
     const ExcelJS = await _loadExcelJS();
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Supply Report');
-    ws.columns = [{width:6},{width:24},{width:15},{width:18},{width:15},{width:15},{width:18},{width:15},{width:16}];
+    const ws = wb.addWorksheet('Supply Report', { pageSetup: { orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 } });
+    ws.columns = [{width:6},{width:24},{width:15},{width:18},{width:19},{width:15},{width:18},{width:19},{width:16}];
 
-    // Title + subtitle rows
-    ws.mergeCells('A1:I1');
-    const titleCell = ws.getCell('A1');
-    titleCell.value = `FLOW Supply Report — ${rangeLabel.replace(/_/g,' ')}`;
-    titleCell.font = { bold:true, size:13, color:{argb:'FF0D1B2A'} };
-    ws.mergeCells('A2:I2');
-    const subCell = ws.getCell('A2');
-    subCell.value = `Generated ${fmt24(new Date())} · ${rows.length} record${rows.length>1?'s':''}`;
-    subCell.font = { size:9, color:{argb:'FF8A9BAC'} };
-    ws.getRow(1).height = 20; ws.getRow(2).height = 15;
+    // The letter top: to the Harbour Master (FUJ) or the barges' monthly report (KFK / all ports)
+    let H;
+    if (L.kind === 'hm') {
+      ws.mergeCells('G1:I1');
+      Object.assign(ws.getCell('G1'), { value: L.date });
+      ws.getCell('G1').font = { bold:true, size:11, name:'Calibri' };
+      L.to.forEach((t, i) => { const c = ws.getCell('A' + (2 + i)); ws.mergeCells('A' + (2 + i) + ':C' + (2 + i)); c.value = t; c.font = { bold:true, size:11, name:'Calibri' }; });
+      [[6, L.title], [7, L.period]].forEach(([n, t]) => { ws.mergeCells('A' + n + ':I' + n); const c = ws.getCell('A' + n); c.value = t; c.font = { bold:true, size:12, name:'Times New Roman' }; c.alignment = { horizontal:'center', vertical:'middle' }; ws.getRow(n).height = 18; });
+      H = 9;
+    } else {
+      ws.mergeCells('A2:I2');
+      const t = ws.getCell('A2');
+      const tf = { size:16, name:'Cambria', color:{argb:'FF1F3864'} };
+      t.value = { richText: [{ text: L.titleLead, font: tf }, { text: L.titleBarges, font: Object.assign({ bold:true }, tf) }] };
+      t.font = tf;
+      t.alignment = { horizontal:'center', vertical:'middle' };
+      t.border = { top:{ style:'thin', color:{argb:'FF7F7F7F'} }, bottom:{ style:'thin', color:{argb:'FF7F7F7F'} } };
+      ws.getRow(2).height = 30;
+      ws.mergeCells('A4:I4');
+      const s = ws.getCell('A4');
+      s.value = L.intro;
+      s.font = { bold:true, size:11, name:'Calibri' };
+      s.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+      ws.getRow(4).height = 18;
+      H = 6;
+    }
 
     const thinBorder = { style:'thin', color:{argb:'FFD8E0E8'} };
     const border = { top:thinBorder, bottom:thinBorder, left:thinBorder, right:thinBorder };
 
-    // Header row (row 4)
+    // Header row
     const headers = ['S.No.','Vessel Name','VLSFO Qty (MT)','BDN No. (VLSFO)','BDN Date (VLSFO)','MGO Qty (MT)','BDN No. (LSMGO)','BDN Date (LSMGO)','Barge'];
     const VQ = 2, MQ = 5; // quantity columns (0-based)
-    const headerRow = ws.getRow(4);
+    const headerRow = ws.getRow(H);
     headers.forEach((h, i) => {
       const cell = headerRow.getCell(i+1);
       cell.value = h;
@@ -414,7 +467,7 @@ async function downloadMonthlyReport(btnEl) {
     // Data rows
     let anyStar = false;
     rows.forEach((r, i) => {
-      const row = ws.getRow(5+i);
+      const row = ws.getRow(H+1+i);
       const alt = i % 2 === 1;
       const dv = _rptBdnDate(r, 'v'), dm = _rptBdnDate(r, 'm');
       if (dv.star || dm.star) anyStar = true;
@@ -424,27 +477,39 @@ async function downloadMonthlyReport(btnEl) {
         cell.value = v;
         cell.border = border;
         cell.alignment = { vertical:'middle', horizontal: c===VQ||c===MQ ? 'right' : 'left' };
+        if (c === VQ || c === MQ) cell.numFmt = '#,##0.000';
         if (c === VQ) { cell.font = { color:{argb:'FF1D4ED8'}, bold:true }; cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: alt?'FFE6EFFD':'FFEFF5FF'} }; }
         else if (c === MQ) { cell.font = { color:{argb:'FFC2570A'}, bold:true }; cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: alt?'FFFDEEDD':'FFFFF6EC'} }; }
         else if (alt) { cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFF8FAFC'} }; }
       });
     });
 
-    // Total row
-    const totRow = ws.getRow(5+rows.length);
+    // Total row: orange band, as on the Harbour Master sheet
+    const TR = H + 1 + rows.length;
+    const totRow = ws.getRow(TR);
     const totV = rows.reduce((a,r)=>a+(r.vQ||0),0), totM = rows.reduce((a,r)=>a+(r.mQ||0),0);
-    const totVals = ['', 'TOTAL', totV, '', '', totM, '', '', ''];
+    const totVals = ['', 'Total', totV, '', '', totM, '', '', ''];
+    const blk = { style:'thin', color:{argb:'FF000000'} };
     totVals.forEach((v, c) => {
       const cell = totRow.getCell(c+1);
       cell.value = v;
-      cell.font = { bold:true, color:{argb:'FFFFFFFF'} };
-      cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: c===VQ ? 'FF2F6FED' : c===MQ ? 'FFFF7A1A' : 'FF0D1B2A'} };
-      cell.alignment = { vertical:'middle', horizontal: c===VQ||c===MQ ? 'right' : 'left' };
-      cell.border = border;
+      cell.font = { bold:true, color:{argb:'FF000000'} };
+      cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: c===VQ || c===MQ ? 'FFF4B183' : 'FFF8CBAD'} };
+      cell.alignment = { vertical:'middle', horizontal: c===VQ||c===MQ ? 'right' : c===1 ? 'center' : 'left' };
+      if (c===VQ || c===MQ) cell.numFmt = '#,##0.000';
+      cell.border = { top:blk, bottom:blk, left:blk, right:blk };
     });
+    totRow.height = 18;
 
-    if (anyStar) { const n = ws.getCell('A' + (rows.length + 7)); ws.mergeCells('A' + (rows.length + 7) + ':I' + (rows.length + 7)); n.value = _RPT_BDN_NOTE; n.font = { size:9, color:{argb:'FFB8790F'} }; }
-    ws.views = [{ state:'frozen', ySplit:4 }];
+    let nr = TR + 2;
+    if (anyStar) { const n = ws.getCell('A' + nr); ws.mergeCells('A' + nr + ':I' + nr); n.value = _RPT_BDN_NOTE; n.font = { size:9, color:{argb:'FFB8790F'} }; nr++; }
+    // Signature / Name / Title
+    nr += 2;
+    [['Signature :', ''], ['Name :', _RPT_SIGN.name], ['Title   :', _RPT_SIGN.title]].forEach(([k, v], i) => {
+      const a = ws.getCell('A' + (nr + i)); ws.mergeCells('A' + (nr + i) + ':B' + (nr + i)); a.value = k; a.font = { bold:true, size:11, name:'Calibri' };
+      const b = ws.getCell('C' + (nr + i)); ws.mergeCells('C' + (nr + i) + ':E' + (nr + i)); b.value = v; b.font = { bold:true, size:11, name:'Calibri' };
+    });
+    ws.views = [{ state:'frozen', ySplit:H }];
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -457,7 +522,7 @@ async function downloadMonthlyReport(btnEl) {
 }
 
 async function downloadMonthlyReportPDF(btnEl) {
-  let rows, rangeLabel, badge;
+  let rows, rangeLabel, badge, period;
   if (_reportMode==='range') {
     const fromVal=document.getElementById('report-from')?.value,toVal=document.getElementById('report-to')?.value;
     const fromD=fromVal?parseDT(fromVal):null,toD=toVal?parseDT(toVal):null;
@@ -466,18 +531,20 @@ async function downloadMonthlyReportPDF(btnEl) {
     rows=getRowsByRange(fromD,toEnd,_reportPort);
     rangeLabel=`${fmtShort(fromD)}-${fmtShort(toD)}_${toD.getFullYear()}`;
     badge=`${fmtShort(fromD)} ${fromD.getFullYear()} – ${fmtShort(toD)} ${toD.getFullYear()}`;
+    period={mode:'range',from:fromD,to:toD};
   } else {
     const mon=parseInt(document.getElementById('report-month').value),yr=parseInt(document.getElementById('report-year').value);
     rows=getMonthlyRows(mon,yr,_reportPort);
     rangeLabel=`${MO[mon]}_${yr}`;
     badge=`${MO[mon]} ${yr}`;
+    period={mode:'month',mon,yr};
   }
   if (_reportPort !== 'ALL') { rangeLabel += `_${_reportPort}`; badge += ` · ${_reportPort}`; }
   if (!rows.length){alert('No supplies in selected period.');return;}
   const pdfRows = rows.map(r => ({ vessel:r.name, dateStr:r.dateStr, v:r.vQ||0, m:r.mQ||0, bdnV:r.bdnV||'', bdnM:r.bdnM||'', bdnDateV:_rptBdnDate(r, 'v'), bdnDateM:_rptBdnDate(r, 'm'), barge:r.bargeLabel, port:r.area||r.areaCode }));
   const totV = rows.reduce((a,r)=>a+(r.vQ||0),0), totM = rows.reduce((a,r)=>a+(r.mQ||0),0);
   const html = _flowReportPDFHTML({
-    rows: pdfRows, totV, totM, badge, bdnDates: true,
+    rows: pdfRows, totV, totM, badge, bdnDates: true, letter: _rptLetter(period, _reportPort, rows), sign: _RPT_SIGN,
     metaLines: [['Generated', fmt24(new Date())], ['Records', rows.length]],
     footerNote: 'Monthly supply report · System-generated for operational reference only.'
   });
