@@ -548,7 +548,7 @@ async function downloadMonthlyReportPDF(btnEl) {
     metaLines: [['Generated', fmt24(new Date())], ['Records', rows.length]],
     footerNote: 'Monthly supply report · System-generated for operational reference only.'
   });
-  await _flowExportReportPDF(html, `FLOW_Report_${rangeLabel}.pdf`, btnEl);
+  await _flowExportReportPDF(html, `FLOW_Report_${rangeLabel}.pdf`, btnEl, { letterhead: true }); // on the GPS letterhead, landscape
 }
 
 /* ─── DOWNLOAD EXCEL ─── */

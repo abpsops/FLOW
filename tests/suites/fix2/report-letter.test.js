@@ -85,7 +85,30 @@ const seed = () => { const s = U.seedPayload({ vessels: [] }); s.state.barges = 
   }));
   check('L5 the date reads 02ND / 01ST / 03RD / 11TH / 12TH / 13TH / 21ST / 22ND / 23RD / 31ST OCTOBER 2026', JSON.stringify(misc.ord) === JSON.stringify(['02ND', '01ST', '03RD', '11TH', '12TH', '13TH', '21ST', '22ND', '23RD', '31ST'].map(s => s + ' OCTOBER 2026')), misc.ord);
   check('L5 the archive PDF keeps the FLOW layout', misc.arch);
-  const errs = U.realErrors(A);
+  // The PDF itself: landscape A4 on the GPS Bunkers letterhead, page after page
+  const many = seed(); many.records = Array.from({ length: 36 }, (_, i) => Object.assign({}, R1, { id: 'm' + i, checklistUid: 'cm' + i, vessel: 'VESSEL ' + i, supplyDate: T1, savedAt: T1 }));
+  const db2 = H.createDb({ workspace: many, realtime: false });
+  const B = await U.open(browser, db2, 'user-operator'); await U.helpers(B);
+  const pdfB64 = await B.page.evaluate(async () => {
+    try { flowWelcomeGo('dashboard'); } catch (e) {}
+    const d = _parseDateLocal(_savedSupplies[0].supplyDate);
+    showPage('reports'); try { openMonthlyReport(); } catch (e) {} setReportMode('month'); setReportPort('FUJ');
+    document.getElementById('report-month').value = String(d.getMonth()); document.getElementById('report-year').value = String(d.getFullYear());
+    let got = null; const o = _flowSaveOrShareBlob; _flowSaveOrShareBlob = async (bl, n) => { got = { bl, n }; return true; };
+    try { await downloadMonthlyReportPDF(null); } finally { _flowSaveOrShareBlob = o; }
+    const u = new Uint8Array(await got.bl.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return { name: got.n, b64: btoa(s), logo: _GPS_LETTERHEAD.logo.src.length > 20000 && _GPS_LETTERHEAD.footer.src.length > 60000 };
+  });
+  const pdfTxt = Buffer.from(pdfB64.b64, 'base64').toString('latin1');
+  const pages = (pdfTxt.match(/\/Type \/Page\b(?!s)/g) || []).length;
+  const land = (pdfTxt.match(/\/MediaBox \[0 0 841\.8\d* 595\.27\d*\]/g) || []).length;
+  const imgs = (pdfTxt.match(/\/Subtype \/Image/g) || []).length;
+  check('L6 the Monthly Report PDF is landscape A4 (several pages for 36 supplies), with the letterhead images in it', /^FLOW_Report_[A-Z][a-z]{2}_\d{4}_FUJ\.pdf$/.test(pdfB64.name) && pages >= 2 && land === pages && imgs >= pages + 2 && pdfB64.logo, { name: pdfB64.name, pages, land, imgs, logo: pdfB64.logo });
+  const usesLogo = (pdfTxt.match(/\/I\d+ Do|\/Im\d+ Do/g) || []).length;
+  check('L6 every page draws three images (logo, footer, report)', usesLogo === pages * 3, { usesLogo, pages });
+  const errsB = U.realErrors(B);
+  await B.ctx.close();
+  const errs = U.realErrors(A).concat(errsB);
   check('no page errors', errs.length === 0, errs.slice(0, 3));
   await A.ctx.close(); await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

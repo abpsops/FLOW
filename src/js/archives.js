@@ -516,7 +516,8 @@ function _flowReportPDFHTML(opts) {
 }
 // Renders the built HTML off-screen, rasterizes it, and saves/shares it as a
 // portrait A4 PDF. Shared by downloadArchivePDF and downloadMonthlyReportPDF.
-async function _flowExportReportPDF(html, filename, btnEl) {
+async function _flowExportReportPDF(html, filename, btnEl, opts) {
+  if (opts && opts.letterhead) return _flowExportLetterheadPDF(html, filename, btnEl);
   var origLabel = btnEl ? btnEl.innerHTML : '';
   if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = 'Preparing…'; }
   await new Promise(function(r){ setTimeout(r, 0); });
@@ -540,6 +541,65 @@ async function _flowExportReportPDF(html, filename, btnEl) {
     if (renderH > pageH - 16) { renderH = pageH - 16; renderW = renderH / imgRatio; }
     var imgData = canvas.toDataURL('image/png');
     pdf.addImage(imgData, 'PNG', (pageW - renderW) / 2, 8, renderW, renderH);
+    var blob = pdf.output('blob');
+    await _flowSaveOrShareBlob(blob, filename);
+  } catch (err) {
+    alert('Could not generate the PDF: ' + err.message);
+  } finally {
+    document.body.removeChild(container);
+    if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origLabel; }
+  }
+}
+// The Monthly Report PDF on the GPS Bunkers letterhead: landscape A4, the logo top
+// left and the company footer band at the bottom of every page; the report in
+// between, broken into pages between table rows (never through one).
+async function _flowExportLetterheadPDF(html, filename, btnEl) {
+  var origLabel = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = 'Preparing…'; }
+  await new Promise(function(r){ setTimeout(r, 0); });
+  var container = document.createElement('div');
+  container.style.cssText = 'position:fixed; left:-99999px; top:0; width:1120px; background:#fff;';
+  container.innerHTML = html;
+  document.body.appendChild(container);
+  try {
+    var html2canvasFn = await _loadHtml2Canvas();
+    var jsPDF = await _loadJsPDF();
+    // where a page may end: below the letter top, each table row, the note and the signature
+    var top0 = container.getBoundingClientRect().top;
+    var cuts = Array.prototype.map.call(container.querySelectorAll('.rpt-letter, tr, .rpt-sign, table + div'), function(el) { return el.getBoundingClientRect().bottom - top0; });
+    // the table's header row is repeated at the top of a page that continues the table
+    var thead = container.querySelector('thead'), tbl = container.querySelector('table');
+    var hd = thead ? { top: thead.getBoundingClientRect().top - top0, bottom: thead.getBoundingClientRect().bottom - top0, tblBottom: tbl.getBoundingClientRect().bottom - top0 } : null;
+    var canvas = await html2canvasFn(container, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false, width: container.scrollWidth, height: container.scrollHeight });
+    var k = canvas.height / container.scrollHeight;
+    cuts = cuts.map(function(y) { return Math.round(y * k); }).concat([canvas.height]).sort(function(a, b) { return a - b; });
+    if (hd) hd = { top: Math.round(hd.top * k), bottom: Math.round(hd.bottom * k), tblBottom: Math.round(hd.tblBottom * k) };
+    var pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    var W = pdf.internal.pageSize.getWidth(), Hh = pdf.internal.pageSize.getHeight();  // 297 × 210
+    var L = _GPS_LETTERHEAD, side = 12;
+    var logoH = 24, logoW = logoH * L.logo.w / L.logo.h;
+    var footH = 33, footW = footH * L.footer.w / L.footer.h;
+    var bodyTop = 7 + logoH + 3, bodyBottom = Hh - footH - 4;
+    var bodyW = W - 2 * side, pxPerMm = canvas.width / bodyW;
+    var pageH = Math.floor((bodyBottom - bodyTop) * pxPerMm);
+    var y = 0, page = 0;
+    while (y < canvas.height - 2) {
+      var rep = page > 0 && hd && y >= hd.bottom && y < hd.tblBottom - 4 ? hd.bottom - hd.top : 0; // header row again
+      var limit = y + pageH - rep, end = y;
+      cuts.forEach(function(c) { if (c > y + 4 && c <= limit) end = c; });
+      if (end <= y) end = Math.min(limit, canvas.height);    // one block taller than a page
+      if (page++) pdf.addPage('a4', 'landscape');
+      pdf.addImage(L.logo.src, 'JPEG', side, 7, logoW, logoH, 'gpslogo');
+      pdf.addImage(L.footer.src, 'JPEG', (W - footW) / 2, Hh - footH - 2, footW, footH, 'gpsfoot');
+      var slice = document.createElement('canvas');
+      slice.width = canvas.width; slice.height = rep + end - y;
+      var cx = slice.getContext('2d');
+      cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, slice.width, slice.height);
+      if (rep) cx.drawImage(canvas, 0, hd.top, canvas.width, rep, 0, 0, canvas.width, rep);
+      cx.drawImage(canvas, 0, y, canvas.width, end - y, 0, rep, canvas.width, end - y);
+      pdf.addImage(slice.toDataURL('image/png'), 'PNG', side, bodyTop, bodyW, slice.height / pxPerMm);
+      y = end;
+    }
     var blob = pdf.output('blob');
     await _flowSaveOrShareBlob(blob, filename);
   } catch (err) {
