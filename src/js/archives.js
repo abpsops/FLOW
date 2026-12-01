@@ -516,7 +516,8 @@ function _flowReportPDFHTML(opts) {
 }
 // Renders the built HTML off-screen, rasterizes it, and saves/shares it as a
 // portrait A4 PDF. Shared by downloadArchivePDF and downloadMonthlyReportPDF.
-async function _flowExportReportPDF(html, filename, btnEl) {
+async function _flowExportReportPDF(html, filename, btnEl, opts) {
+  if (opts && opts.letterhead) return _flowExportLetterheadPDF(html, filename, btnEl, opts.data);
   var origLabel = btnEl ? btnEl.innerHTML : '';
   if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = 'Preparing…'; }
   await new Promise(function(r){ setTimeout(r, 0); });
@@ -546,6 +547,97 @@ async function _flowExportReportPDF(html, filename, btnEl) {
     alert('Could not generate the PDF: ' + err.message);
   } finally {
     document.body.removeChild(container);
+    if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origLabel; }
+  }
+}
+// The Monthly Report PDF on the GPS Bunkers letterhead, landscape A4: the logo on
+// the first page, the company footer band (full width) on the last one, below
+// the total and the signature. Up to 30 supplies go on one page with both; more
+// than 30: the first page ends after the 22nd and the next pages take 30 each.
+function _lhChunks(n) {
+  if (n <= 30) return [n];
+  const out = [22];
+  for (let left = n - 22; left > 0; left -= 30) out.push(Math.min(30, left));
+  return out;
+}
+function _flowLetterheadPagesHTML(d) {
+  const L = d.letter || {}, G = _GPS_LETTERHEAD, rows = d.rows || [];
+  const anyStar = rows.some(function(r) { return (r.bdnDateV && r.bdnDateV.star) || (r.bdnDateM && r.bdnDateM.star); });
+  const serif = "font-family:'Times New Roman',Times,serif;";
+  const css = '<style>'
+    + '.lhp{width:1123px;height:794px;box-sizing:border-box;padding:16px 24px 8px;background:#fff;color:#0F1E30;font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}'
+    + '.lhp table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.5px}'
+    + '.lhp th{background:#0F1E30;color:#fff;height:17px;padding:0 6px;text-align:left;font-size:7.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}'
+    + '.lhp th.v,.lhp th.m{text-align:right}'
+    + '.lhp td{height:13px;padding:0 6px;border-bottom:.5px solid #E2E8F0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.lhp tr:nth-child(even) td{background:#F8FAFC}'
+    + '.lhp td.v{text-align:right;color:#1D4ED8;font-weight:600;background:#EFF5FF}.lhp td.m{text-align:right;color:#C2570A;font-weight:600;background:#FFF6EC}'
+    + '.lhp tr:nth-child(even) td.v{background:#E6EFFD}.lhp tr:nth-child(even) td.m{background:#FDEEDD}'
+    + '.lhp tr.tot td{height:15px;background:#F8CBAD;color:#000;font-weight:700;border-top:1px solid #000;border-bottom:1px solid #000}.lhp tr.tot td.v,.lhp tr.tot td.m{background:#F4B183;color:#000}'
+    + '</style>';
+  const cols = '<colgroup><col style="width:4%"><col style="width:19%"><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:9%"><col style="width:10%"><col style="width:10%"></colgroup>';
+  const head = '<thead><tr><th>S.No.</th><th>Vessel</th><th class="v">VLSFO (MT)</th><th>BDN (VLSFO)</th><th>BDN date</th><th class="m">MGO (MT)</th><th>BDN (LSMGO)</th><th>BDN date</th><th>Barge</th><th>Port</th></tr></thead>';
+  const dt = function(x) { return esc((x && x.text) || ''); };
+  const row = function(r, i) {
+    return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.vessel) + '</td><td class="v">' + (r.v > 0 ? fmtMT(r.v) : '—') + '</td><td>' + esc(r.bdnV || '—') + '</td><td>' + dt(r.bdnDateV) + '</td>'
+      + '<td class="m">' + (r.m > 0 ? fmtMT(r.m) : '—') + '</td><td>' + esc(r.bdnM || '—') + '</td><td>' + dt(r.bdnDateM) + '</td><td>' + esc(r.barge || '—') + '</td><td>' + esc(r.port || '—') + '</td></tr>';
+  };
+  const logo = '<img src="' + G.logo.src + '" style="height:66px;width:auto;display:block;flex-shrink:0">';
+  const top = L.kind === 'hm'
+    ? '<div class="rpt-letter hm" style="font-size:10px;font-weight:700;color:#000">'
+      + '<div style="display:flex;align-items:flex-start;gap:22px">' + logo
+      + '<div style="padding-top:20px;line-height:1.45">' + (L.to || []).map(function(t) { return '<div>' + esc(t) + '</div>'; }).join('') + '</div>'
+      + '<div style="margin-left:auto;padding-top:4px">' + esc(L.date || '') + '</div></div>'
+      + '<div style="' + serif + 'text-align:center;font-size:12px;margin-top:2px">' + esc(L.title || '') + '</div>'
+      + '<div style="' + serif + 'text-align:center;font-size:12px;margin:1px 0 6px">' + esc(L.period || '') + '</div></div>'
+    : '<div class="rpt-letter kfk" style="display:flex;align-items:center;gap:22px;margin-bottom:6px">' + logo
+      + '<div style="flex:1;text-align:center;margin-right:88px">'
+      + '<div style="font-family:Cambria,Georgia,serif;font-size:17px;color:#1F3864;padding:5px 0;border-top:1px solid #7F7F7F;border-bottom:1px solid #7F7F7F">' + esc(L.titleLead || '') + '<b>' + esc(L.titleBarges || '') + '</b></div>'
+      + '<div style="font-size:10px;font-weight:700;color:#000;margin-top:7px">' + esc(L.intro || '') + '</div></div></div>';
+  const sign = d.sign ? '<div class="rpt-sign" style="margin-top:8px;font-size:9.5px;font-weight:700;color:#000;line-height:1.3">'
+    + '<div>Signature :</div><div>Name : &nbsp;' + esc(d.sign.name) + '</div><div>Title &nbsp; : &nbsp;' + esc(d.sign.title) + '</div></div>' : '';
+  const footer = '<img class="rpt-footer" src="' + G.footer.src + '" style="width:100%;height:auto;display:block;margin-top:auto">';
+  const chunks = _lhChunks(rows.length);
+  let at = 0;
+  return chunks.map(function(n, p) {
+    const last = p === chunks.length - 1, slice = rows.slice(at, at + n), from = at;
+    at += n;
+    return css + '<div class="lhp">' + (p === 0 ? top : '')
+      + '<table>' + cols + head + '<tbody>' + slice.map(function(r, i) { return row(r, from + i); }).join('')
+      + (last ? '<tr class="tot"><td></td><td style="text-align:center">Total</td><td class="v">' + fmtMT(d.totV) + ' MT</td><td></td><td></td><td class="m">' + fmtMT(d.totM) + ' MT</td><td></td><td></td><td></td><td></td></tr>' : '')
+      + '</tbody></table>'
+      + (last && anyStar ? '<div style="margin-top:3px;font-size:7.5px;color:#B8790F">' + esc(_RPT_BDN_NOTE) + '</div>' : '')
+      + (last ? sign + footer : '')
+      + '</div>';
+  });
+}
+async function _flowExportLetterheadPDF(html, filename, btnEl, data) {
+  var origLabel = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = 'Preparing…'; }
+  await new Promise(function(r){ setTimeout(r, 0); });
+  var pages = _flowLetterheadPagesHTML(data || {});
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed; left:-99999px; top:0; width:1123px; background:#fff;';
+  document.body.appendChild(box);
+  try {
+    var html2canvasFn = await _loadHtml2Canvas();
+    var jsPDF = await _loadJsPDF();
+    var pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    var W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
+    for (var p = 0; p < pages.length; p++) {
+      box.innerHTML = pages[p];
+      await Promise.all(Array.prototype.map.call(box.querySelectorAll('img'), function(im) { return im.complete ? null : new Promise(function(r) { im.onload = im.onerror = r; }); }));
+      var pg = box.querySelector('.lhp');
+      var canvas = await html2canvasFn(pg, { backgroundColor: '#ffffff', scale: 2.5, useCORS: true, logging: false, width: 1123, height: 794 });
+      if (p) pdf.addPage('a4', 'landscape');
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, W, H);
+    }
+    var blob = pdf.output('blob');
+    await _flowSaveOrShareBlob(blob, filename);
+  } catch (err) {
+    alert('Could not generate the PDF: ' + err.message);
+  } finally {
+    document.body.removeChild(box);
     if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origLabel; }
   }
 }

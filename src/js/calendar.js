@@ -234,7 +234,7 @@ function renderWeekCalendar(offsetDays) {
                 box-sizing:border-box;
                 cursor:pointer;
                 transition:filter .12s, transform .12s;
-              " class="cal-ticket-clickable cal-ticket-loading" onclick="showPage('loading');editLoadingRecord('${escJs(r.id)}')" title="${esc(r.terminal)} — ${esc(r.grade)} ${r.qty.toLocaleString()} MT&#10;Barge: ${esc(_resolveRecordBargeName(r))}&#10;${ldWin ? 'Start ' + _etaFrame(r.startWin).code + ' ' + _etaFrameHours(r.startWin) + ' (time frame) · ' : ''}${start.toLocaleString('en-GB')} → ${end.toLocaleString('en-GB')}${r.surveyor?'&#10;Surveyor: '+esc(r.surveyor):''}${r.notes?'&#10;'+esc(r.notes):''}&#10;Click to open in Loading">
+              " class="cal-ticket-clickable cal-ticket-loading" onclick="showPage('loading');editLoadingRecord('${escJs(r.id)}')" title="${esc(r.terminal)} — ${esc(r.grade)} ${r.qty.toLocaleString()} MT&#10;Barge: ${esc(_ldBargeLabel(r))}&#10;${ldWin ? 'Start ' + _etaFrame(r.startWin).code + ' ' + _etaFrameHours(r.startWin) + ' (time frame) · ' : ''}${start.toLocaleString('en-GB')} → ${end.toLocaleString('en-GB')}${r.surveyor?'&#10;Surveyor: '+esc(r.surveyor):''}${r.notes?'&#10;'+esc(r.notes):''}&#10;Click to open in Loading">
                 <div style="display:flex;align-items:center;flex-wrap:wrap;row-gap:3px;gap:4px">
                   <span style="font-family:'DM Mono',monospace;font-size:8.5px;font-weight:700;color:#fff;display:flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums;flex-shrink:0;opacity:.95">${ICO_CLOCK}${ldWin || fmt(start)}</span>
                   <span style="font-size:7.5px;font-weight:700;padding:1px 4px;border:1px solid rgba(255,255,255,.55);border-radius:2px;color:#fff;letter-spacing:.03em;font-family:'DM Mono',monospace;white-space:nowrap;flex-shrink:0;margin-left:auto">LOAD · ${esc(r.grade)}</span>
@@ -244,7 +244,7 @@ function renderWeekCalendar(offsetDays) {
                   <span style="color:#fff">${esc(r.grade)}&nbsp;${r.qty.toLocaleString()}</span>
                 </div>
                 <div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,.3);display:flex;flex-direction:column;gap:2px">
-                  <div>${_bargePill(_resolveRecordBargeName(r), calMap, 'on-fill sm')}</div>
+                  <div>${_bargePill(_resolveRecordBargeName(r), calMap, 'on-fill sm')}${_ld3pTag(r)}</div>
                   <div style="font-size:8.5px;color:rgba(255,255,255,.85);font-weight:600;display:flex;align-items:center;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'DM Mono',monospace">${ICO_CLOCK}Ends ${fmt(end)}</div>
                   ${r.surveyor?`<div style="font-size:8.5px;color:rgba(255,255,255,.85);font-weight:600;white-space:normal;word-break:break-word;overflow-wrap:break-word;line-height:1.35;font-family:'DM Mono',monospace">Surveyor: ${esc(r.surveyor)}</div>`:''}
                 </div>

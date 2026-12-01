@@ -543,12 +543,14 @@ async function downloadMonthlyReportPDF(btnEl) {
   if (!rows.length){alert('No supplies in selected period.');return;}
   const pdfRows = rows.map(r => ({ vessel:r.name, dateStr:r.dateStr, v:r.vQ||0, m:r.mQ||0, bdnV:r.bdnV||'', bdnM:r.bdnM||'', bdnDateV:_rptBdnDate(r, 'v'), bdnDateM:_rptBdnDate(r, 'm'), barge:r.bargeLabel, port:r.area||r.areaCode }));
   const totV = rows.reduce((a,r)=>a+(r.vQ||0),0), totM = rows.reduce((a,r)=>a+(r.mQ||0),0);
+  const letter = _rptLetter(period, _reportPort, rows);
   const html = _flowReportPDFHTML({
-    rows: pdfRows, totV, totM, badge, bdnDates: true, letter: _rptLetter(period, _reportPort, rows), sign: _RPT_SIGN,
+    rows: pdfRows, totV, totM, badge, bdnDates: true, letter, sign: _RPT_SIGN,
     metaLines: [['Generated', fmt24(new Date())], ['Records', rows.length]],
     footerNote: 'Monthly supply report · System-generated for operational reference only.'
   });
-  await _flowExportReportPDF(html, `FLOW_Report_${rangeLabel}.pdf`, btnEl);
+  // on the GPS letterhead, landscape (_flowLetterheadPagesHTML lays the pages out)
+  await _flowExportReportPDF(html, `FLOW_Report_${rangeLabel}.pdf`, btnEl, { letterhead: true, data: { rows: pdfRows, totV, totM, letter, sign: _RPT_SIGN } });
 }
 
 /* ─── DOWNLOAD EXCEL ─── */
