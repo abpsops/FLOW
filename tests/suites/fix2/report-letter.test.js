@@ -5,6 +5,8 @@
    • KFK Only and All Ports → MONTHLY BUNKERING REPORT OF MT FNSA 10 & MT FNSA 11 /
      Please find below the Bunkering Report of our Barges – MT FNSA 10 & FNSA 11 for the Month of NOV 2026: -
    • below the table: Total (orange), then Signature / Name: ALTAF SIDDIQUI / Title: OPERATION MANAGER
+   • the PDF: landscape A4 on the GPS Bunkers letterhead — the logo on the first page, the footer band
+     (full width) on the last; up to 30 supplies on one page, more: 22 on the first, then 30 a page
    • the archive PDF keeps the FLOW layout
    node suites/fix2/report-letter.test.js [appDir] */
 const path = require('path');
@@ -103,9 +105,22 @@ const seed = () => { const s = U.seedPayload({ vessels: [] }); s.state.barges = 
   const pages = (pdfTxt.match(/\/Type \/Page\b(?!s)/g) || []).length;
   const land = (pdfTxt.match(/\/MediaBox \[0 0 841\.8\d* 595\.27\d*\]/g) || []).length;
   const imgs = (pdfTxt.match(/\/Subtype \/Image/g) || []).length;
-  check('L6 the Monthly Report PDF is landscape A4 (several pages for 36 supplies), with the letterhead images in it', /^FLOW_Report_[A-Z][a-z]{2}_\d{4}_FUJ\.pdf$/.test(pdfB64.name) && pages >= 2 && land === pages && imgs >= pages + 2 && pdfB64.logo, { name: pdfB64.name, pages, land, imgs, logo: pdfB64.logo });
-  const usesLogo = (pdfTxt.match(/\/I\d+ Do|\/Im\d+ Do/g) || []).length;
-  check('L6 every page draws three images (logo, footer, report)', usesLogo === pages * 3, { usesLogo, pages });
+  check('L6 the Monthly Report PDF is landscape A4: 36 supplies on 2 pages (22 + 14)', /^FLOW_Report_[A-Z][a-z]{2}_\d{4}_FUJ\.pdf$/.test(pdfB64.name) && pages === 2 && land === pages && imgs >= pages && pdfB64.logo, { name: pdfB64.name, pages, land, imgs, logo: pdfB64.logo });
+  const lay = await B.page.evaluate(() => {
+    const mk = n => Array.from({ length: n }, (_, i) => ({ vessel: 'V' + (i + 1), v: 100, m: 0, bdnV: 'B', bdnDateV: { text: 'd' }, bdnDateM: { text: '' }, barge: 'FNSA 10', port: 'FUJ A' }));
+    const L = _rptLetter({ mode: 'month', mon: 10, yr: 2026 }, 'FUJ', []);
+    const pagesOf = n => _flowLetterheadPagesHTML({ rows: mk(n), totV: n * 100, totM: 0, letter: L, sign: _RPT_SIGN }).map(h => {
+      const b = document.createElement('div'); b.innerHTML = h;
+      return { rows: b.querySelectorAll('tbody tr:not(.tot)').length, first: b.querySelector('tbody tr td') ? b.querySelector('tbody tr td').textContent : '', logo: !!b.querySelector('img[src="' + _GPS_LETTERHEAD.logo.src + '"]'), footer: !!b.querySelector('img.rpt-footer'), letter: !!b.querySelector('.rpt-letter'), total: !!b.querySelector('tr.tot'), sign: !!b.querySelector('.rpt-sign'), head: !!b.querySelector('thead') };
+    });
+    return { chunks: [1, 29, 30, 31, 52, 53, 75].map(n => _lhChunks(n).join('+')), p30: pagesOf(30), p36: pagesOf(36), p75: pagesOf(75) };
+  });
+  check('L7 up to 30 supplies on one page; more: the first page ends after the 22nd, the next pages take 30 each', JSON.stringify(lay.chunks) === JSON.stringify(['1', '29', '30', '22+9', '22+30', '22+30+1', '22+30+23']), lay.chunks);
+  const one = lay.p30[0];
+  check('L7 30 supplies: one page with the logo, the letter, the 30 rows, the Total, the signature and the footer band', lay.p30.length === 1 && one.rows === 30 && one.logo && one.letter && one.total && one.sign && one.footer, lay.p30);
+  const p = lay.p75;
+  check('L7 75 supplies: logo + letter on the first page only, footer + Total + signature on the last only, the 23rd starts page 2, header row on every page',
+    p.length === 3 && p[0].logo && p[0].letter && !p[0].footer && !p[0].total && p[0].rows === 22 && !p[1].logo && !p[1].footer && p[1].first === '23' && p[1].rows === 30 && !p[2].logo && p[2].footer && p[2].total && p[2].sign && p[2].rows === 23 && p.every(x => x.head), p);
   const errsB = U.realErrors(B);
   await B.ctx.close();
   const errs = U.realErrors(A).concat(errsB);
