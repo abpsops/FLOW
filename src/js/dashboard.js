@@ -520,7 +520,7 @@ function renderDashActivity(records, vessels) {
       items.push({
         color,
         title: `Loading Scheduled — ${r.grade}`,
-        detail: `${r.terminal} — ${r.qty.toLocaleString()} MT ${r.grade} · ${_resolveRecordBargeName(r)}${r.surveyor ? ' · Surveyor: ' + r.surveyor : ''} · Ends ${end.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false})}`,
+        detail: `${r.terminal} — ${r.qty.toLocaleString()} MT ${r.grade} · ${_ldBargeLabel(r)}${r.surveyor ? ' · Surveyor: ' + r.surveyor : ''} · Ends ${end.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false})}`,
         time: dateLbl + ' ' + (ldWin || t),
         onclick: `showPage('loading');editLoadingRecord('${escJs(r.id)}')`,
       });
@@ -551,7 +551,7 @@ function renderDashActivity(records, vessels) {
       items.push({
         color,
         title: `Loading Completed — ${r.grade}`,
-        detail: `${r.terminal} — ${r.qty.toLocaleString()} MT ${r.grade}${r.surveyor ? ' · Surveyor: ' + r.surveyor : ''}`,
+        detail: `${r.terminal} — ${r.qty.toLocaleString()} MT ${r.grade}${r.thirdParty ? ' · ' + _ldBargeLabel(r) : ''}${r.surveyor ? ' · Surveyor: ' + r.surveyor : ''}`,
         time: (dateLbl + ' ' + t).trim() || '—',
         onclick: `showPage('loading')`,
       });

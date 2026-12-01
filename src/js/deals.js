@@ -144,7 +144,7 @@ function _openBlModal(rec, mode, opts) {
   _blModal = { id: rec.id, mode: mode, opts: opts, returnFocus: document.activeElement };
   const grade = rec.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
   document.getElementById('bl-title').textContent = mode === 'complete' ? 'Mark loading Completed' : 'BL date and quantity';
-  document.getElementById('bl-sub').textContent = (rec.terminal || 'Terminal') + ' · ' + (_resolveRecordBargeName(rec) || 'barge') + ' · planned ' + _mtStr(rec.qty) + ' MT ' + grade + ' · ' + fmt24(new Date(rec.startAt));
+  document.getElementById('bl-sub').textContent = (rec.terminal || 'Terminal') + ' · ' + (_ldBargeLabel(rec) || 'barge') + ' · planned ' + _mtStr(rec.qty) + ' MT ' + grade + ' · ' + fmt24(new Date(rec.startAt));
   document.getElementById('bl-confirm-btn').textContent = mode === 'complete' ? 'Mark Completed' : 'Save';
   const q = document.getElementById('bl-qty');
   q.value = rec.blQty != null && rec.blQty !== '' ? rec.blQty : (Number(rec.qty) || '');
@@ -364,7 +364,7 @@ function _dealCardHtml(d, operator) {
     const act = operator ? '<td class="deal-act">' +
       (r.completed ? '<button class="btn btn-secondary btn-sm" onclick="editLoadingBl(\'' + escJs(r.id) + '\')" title="BL date and quantity">BL</button> ' : '<button class="btn btn-primary btn-sm" onclick="completeLoadingPrompt(\'' + escJs(r.id) + '\')" title="Mark Completed — asks for the BL quantity">Done</button> ') +
       '<button class="btn btn-secondary btn-sm" onclick="dealUnlinkLoading(\'' + escJs(r.id) + '\')" title="Unlink from this deal">×</button></td>' : '';
-    return '<tr class="' + (r.completed ? 'done' : '') + '"><td>' + (lx ? esc(_dealDateStr(lx.blDate)) + (lx.blDateEntered ? '' : ' <span title="No BL date entered — the day it was marked Completed" style="color:var(--amber)">*</span>') : esc(when)) + '</td><td>' + _bargePill(_resolveRecordBargeName(r), ldMap) + '</td><td>' + esc(r.terminal || '—') + '</td>' +
+    return '<tr class="' + (r.completed ? 'done' : '') + '"><td>' + (lx ? esc(_dealDateStr(lx.blDate)) + (lx.blDateEntered ? '' : ' <span title="No BL date entered — the day it was marked Completed" style="color:var(--amber)">*</span>') : esc(when)) + '</td><td>' + _bargePill(_resolveRecordBargeName(r), ldMap) + _ld3pTag(r) + '</td><td>' + esc(r.terminal || '—') + '</td>' +
       '<td class="n">' + esc(_mtStr(r.qty)) + '</td><td class="n">' + (r.completed ? '<b>' + esc(_mtStr(_loadingLifted(r))) + '</b>' + (r.blQty == null ? ' <span title="No BL figure entered — the planned quantity is used" style="color:var(--amber)">*</span>' : '') : '—') + '</td>' +
       '<td class="n">' + (lx ? esc(_mtStr(lx.leftAfter)) : '—') + '</td>' +
       '<td>' + (r.completed ? '<span class="ld-chip" style="background:var(--green-lt);color:var(--green)">LIFTED</span>' : '<span class="ld-chip" style="background:var(--amber-lt);color:var(--amber)">SCHEDULED</span>') + '</td>' + act + '</tr>';
@@ -373,7 +373,7 @@ function _dealCardHtml(d, operator) {
   const linkable = operator && !closed ? (_loadingRecords || []).filter(function(r) { return r && !r.deletedAt && r.kind !== 'transfer' && (!r.dealId || !_dealById(r.dealId)) && (r.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO') === grade; })
     .sort(function(a, b) { return new Date(b.startAt) - new Date(a.startAt); }) : [];
   const linkSel = linkable.length ? '<select onchange="dealLinkLoading(\'' + escJs(d.id) + '\', this.value)" aria-label="Link a loading to this deal"><option value="">Link a loading of ' + esc(grade) + '…</option>' +
-    linkable.map(function(r) { return '<option value="' + esc(r.id) + '">' + esc(fmt24(new Date(r.startAt)) + ' · ' + (_resolveRecordBargeName(r) || '') + ' · ' + (r.terminal || '') + ' · ' + _mtStr(r.completed && r.blQty != null ? r.blQty : r.qty) + ' MT' + (r.completed ? ' (lifted)' : '')) + '</option>'; }).join('') + '</select>' : '';
+    linkable.map(function(r) { return '<option value="' + esc(r.id) + '">' + esc(fmt24(new Date(r.startAt)) + ' · ' + (_ldBargeLabel(r) || '') + ' · ' + (r.terminal || '') + ' · ' + _mtStr(r.completed && r.blQty != null ? r.blQty : r.qty) + ' MT' + (r.completed ? ' (lifted)' : '')) + '</option>'; }).join('') + '</select>' : '';
   const actions = operator ? (closed
     ? '<button class="btn btn-secondary btn-sm" onclick="dealReopen(\'' + escJs(d.id) + '\')">Reopen</button>'
     : '<button class="btn btn-secondary btn-sm" onclick="dealEdit(\'' + escJs(d.id) + '\')">Edit</button><button class="btn btn-secondary btn-sm" onclick="dealClose(\'' + escJs(d.id) + '\')" title="No more loadings lift from it; the history stays">Close deal</button>') +
@@ -415,11 +415,11 @@ function _dealReportData(id) {
   const sums = [['Bought', st.bought], ['Lifted (per BL)', st.lifted], ['Left to lift', st.remaining], ['Scheduled', st.committed], ['Free to plan', st.available]];
   const lifted = lr.lifted.map(function(x, i) {
     const r = x.rec;
-    return { n: i + 1, blDate: _dealDateStr(x.blDate) + (x.blDateEntered ? '' : ' *'), barge: _resolveRecordBargeName(r) || '', terminal: r.terminal || '',
+    return { n: i + 1, blDate: _dealDateStr(x.blDate) + (x.blDateEntered ? '' : ' *'), barge: _ldBargeLabel(r) || '', terminal: r.terminal || '',
       planned: Number(r.qty) || 0, bl: x.qty, blMark: x.blEntered ? '' : ' *', left: x.leftAfter };
   });
   const scheduled = lr.scheduled.map(function(r) {
-    return { when: fmt24(new Date(r.startAt)), barge: _resolveRecordBargeName(r) || '', terminal: r.terminal || '', planned: Number(r.qty) || 0 };
+    return { when: fmt24(new Date(r.startAt)), barge: _ldBargeLabel(r) || '', terminal: r.terminal || '', planned: Number(r.qty) || 0 };
   });
   const anyStar = lr.lifted.some(function(x) { return !x.blDateEntered || !x.blEntered; });
   const safe = String((d.supplier || 'Deal') + (d.ref ? ' ' + d.ref : '') + (d.date ? ' ' + d.date : '')).replace(/[^\w.\- ]+/g, '_').trim();
@@ -641,7 +641,7 @@ function renderLoadingList() {
       }
       return '<div class="card" style="padding:12px 16px;margin-bottom:8px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;' + doneStyle + '">'
         + '<span style="font-size:9.5px;font-weight:700;padding:3px 9px;border-radius:4px;background:' + gradeColorBg + ';color:' + gradeColor + ';font-family:\'DM Mono\',monospace;letter-spacing:.04em">' + esc(r.grade) + '</span>'
-        + _bargePill(_resolveRecordBargeName(r), ldMap)
+        + _bargePill(_resolveRecordBargeName(r), ldMap) + _ld3pTag(r)
         + (r.completed ? '<span style="font-size:9.5px;font-weight:700;padding:3px 9px;border-radius:4px;background:var(--green-lt);color:var(--green);font-family:\'DM Mono\',monospace;letter-spacing:.04em">DONE</span>' : '')
         + '<div style="flex:1;min-width:160px">'
           + '<div style="font-size:13px;font-weight:700;color:var(--ink);' + (r.completed ? 'text-decoration:line-through' : '') + '">' + esc(r.terminal || '—') + '</div>'
@@ -698,7 +698,7 @@ function _renderRemovedLoadings() {
   el.innerHTML = '<details class="ld-removed"' + (wasOpen ? ' open' : '') + '><summary>Removed loadings (' + list.length + ') — restore one put back by mistake</summary>' +
     list.map(function(r) {
       const st = new Date(r.startAt);
-      const what = _isTransfer(r) ? 'Barge transfer ' + (r.fromBarge || '') + ' → ' + _resolveRecordBargeName(r) : (r.terminal || 'Terminal') + ' · ' + _resolveRecordBargeName(r);
+      const what = _isTransfer(r) ? 'Barge transfer ' + (r.fromBarge || '') + ' → ' + _resolveRecordBargeName(r) : (r.terminal || 'Terminal') + ' · ' + _ldBargeLabel(r);
       const deal = r.dealId && typeof _dealById === 'function' && _dealById(r.dealId) ? ' · deal ' + _dealLabel(_dealById(r.dealId)) : '';
       return '<div class="ld-removed-row" data-ld-id="' + esc(r.id) + '">' +
         '<span class="ld-removed-what"><b>' + (_isTransfer(r) ? esc(_xferGradeQtyTxt(r)) : esc(r.grade || '') + ' ' + (Number(r.qty) || 0).toLocaleString()) + ' MT</b> · ' + esc(what) + esc(deal) +

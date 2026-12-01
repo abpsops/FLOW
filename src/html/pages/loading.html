@@ -63,7 +63,9 @@
 
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:12px">
       <div class="field"><label for="ld-barge" id="ld-barge-label">Barge</label>
-        <select id="ld-barge" onchange="_recalcLoadingEstimate()"></select>
+        <select id="ld-barge" onchange="_ldOtherBargeUi();_recalcLoadingEstimate()"></select>
+        <input type="text" id="ld-barge-other" list="ld-other-barge-list" maxlength="60" placeholder="Third-party barge name, e.g. MT ALPHA STAR" aria-label="Third-party barge name" style="display:none;margin-top:6px">
+        <datalist id="ld-other-barge-list"></datalist>
       </div>
       <div class="field ld-load-only"><label for="ld-terminal">Terminal</label><input type="text" id="ld-terminal" placeholder="e.g. Fujairah Terminal 1" list="ld-terminal-list" oninput="_ldRefreshDealSelect()"></div>
       <div class="field"><label for="ld-grade">Grade</label>

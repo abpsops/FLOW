@@ -25,7 +25,7 @@ function _ldMonthReportData(ym) {
   const lifted = recs.filter(function(r) { return r.completed; }).map(function(r) {
     const bd = _loadingBlDate(r), sp = _ldRepSupplier(r);
     const blEntered = r.blQty != null && r.blQty !== '' && !isNaN(Number(r.blQty));
-    return { rec: r, ymd: bd.ymd, dateEntered: bd.entered, supplier: sp.name, ref: sp.ref, terminal: r.terminal || '', barge: _resolveRecordBargeName(r) || '',
+    return { rec: r, ymd: bd.ymd, dateEntered: bd.entered, supplier: sp.name, ref: sp.ref, terminal: r.terminal || '', barge: _ldBargeLabel(r) || '',
       grade: r.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO', planned: Number(r.qty) || 0, qty: _loadingLifted(r), blEntered: blEntered };
   }).filter(function(x) { return String(x.ymd).slice(0, 7) === ym; })
     .sort(function(a, b) { return String(a.ymd).localeCompare(String(b.ymd)) || ((a.rec.completedAt || 0) - (b.rec.completedAt || 0)); });
@@ -44,7 +44,7 @@ function _ldMonthReportData(ym) {
   // not yet completed: listed in the month it will count in once done (its end day, as _loadingBlDate does)
   const scheduled = recs.filter(function(r) { return !r.completed && String(_loadingBlDate(r).ymd).slice(0, 7) === ym; })
     .sort(function(a, b) { return new Date(a.startAt) - new Date(b.startAt); })
-    .map(function(r) { return { when: _ldStartTxt(r), supplier: _ldRepSupplier(r).name, terminal: r.terminal || '', barge: _resolveRecordBargeName(r) || '', grade: r.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO', planned: Number(r.qty) || 0 }; });
+    .map(function(r) { return { when: _ldStartTxt(r), supplier: _ldRepSupplier(r).name, terminal: r.terminal || '', barge: _ldBargeLabel(r) || '', grade: r.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO', planned: Number(r.qty) || 0 }; });
   return { ym: ym, label: _ldRepMonthLabel(ym), lifted: lifted, bySupplier: bySupplier, byDate: byDate, tot: tot, scheduled: scheduled,
     anyStar: lifted.some(function(x) { return !x.dateEntered || !x.blEntered; }), file: 'FLOW_Loading_Report_' + ym, generated: fmt24(new Date()) };
 }

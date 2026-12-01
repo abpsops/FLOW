@@ -239,13 +239,21 @@ function _dismissTrackingReportAlerts() {
 // fleet, preserving whatever is currently selected where possible.
 function _populateLoadingBargeSelect() {
   const fleet = _fleetNow();
+  const xferNow = typeof _ldKind === 'function' && _ldKind() === 'transfer';
   ['ld-barge', 'ld-from-barge'].forEach(function(id) {
     const sel = document.getElementById(id);
     if (!sel) return;
     const prev = sel.value;
-    sel.innerHTML = fleet.map(function(b) { return `<option value="${esc(b.name)}">${esc(b.name)}</option>`; }).join('');
-    if (prev && fleet.some(function(b) { return b.name === prev; })) sel.value = prev;
+    // a Loading can also be onto a barge that is not ours (third party); a transfer is between ours
+    const other = id === 'ld-barge' && !xferNow;
+    sel.innerHTML = fleet.map(function(b) { return `<option value="${esc(b.name)}">${esc(b.name)}</option>`; }).join('')
+      + (other ? '<option value="__other">Other (third party)…</option>' : '');
+    if (prev && (fleet.some(function(b) { return b.name === prev; }) || (other && prev === '__other'))) sel.value = prev;
   });
+  const dl = document.getElementById('ld-other-barge-list');
+  if (dl) dl.innerHTML = [...new Set((_loadingRecords || []).filter(function(r) { return r && r.thirdParty && !r.deletedAt && r.barge; }).map(function(r) { return String(r.barge); }))]
+    .sort().map(function(n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
+  if (typeof _ldOtherBargeUi === 'function') _ldOtherBargeUi();
   if (typeof _ldKind === 'function' && _ldKind() === 'transfer') _ldSyncFromBarge();
 }
 

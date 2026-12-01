@@ -100,3 +100,6 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .voy-sno.is-manual{color:var(--azure,#1f6fd1);border-color:var(--azure-bd,#9cc3ee);background:var(--azure-lt,#eaf3fd)}
 .voy-reset-order{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;background:var(--azure-lt,#eaf3fd);color:var(--azure,#1f6fd1);border:1px solid var(--azure-bd,#9cc3ee);border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif}
 .voy-reset-order:hover{background:var(--azure,#1f6fd1);color:#fff}
+/* Loading onto a third-party barge */
+.ld-3p{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:4px;border:1px dashed var(--muted,#8a9bac);color:var(--sub,#55667a);font-size:9.5px;font-weight:700;letter-spacing:.03em;font-family:'DM Mono',monospace;vertical-align:middle;white-space:nowrap}
+.cal-ticket-loading .ld-3p{border-color:rgba(255,255,255,.75);color:#fff;font-size:7.5px;padding:0 4px}

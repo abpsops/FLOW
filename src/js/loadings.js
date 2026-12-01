@@ -254,8 +254,42 @@ function _ldToggleStartWin() {
 }
 function _ldStartWinChanged() { const sel = document.getElementById('ld-start-win'); if (sel) _ldSetStartWin(sel.value); }
 
+// "Other (third party)…" in the Barge list: the box for its name shows.
+function _ldOtherBargeUi() {
+  const sel = document.getElementById('ld-barge'), inp = document.getElementById('ld-barge-other');
+  if (!inp) return;
+  const on = !!(sel && sel.value === '__other');
+  inp.style.display = on ? '' : 'none';
+}
+// A Loading onto a third-party barge: shown as "<name> (3rd party)"; it never
+// counts on our barges (schedule, stock, timelines), only on its deal and terminal.
+function _ldBargeLabel(r) { const n = _resolveRecordBargeName(r); return r && r.thirdParty ? n + ' (3rd party)' : n; }
+function _ld3pTag(r) { return r && r.thirdParty ? '<span class="ld-3p" title="Third-party barge — not one of ours: it does not affect our barges\' schedule or stock">3rd party</span>' : ''; }
+// Other Loadings at the same terminal in the same window, where one of the two is a third-party barge.
+function _terminalClashes(rec, excludeId) {
+  if (!rec || _isTransfer(rec) || !rec.terminal) return [];
+  const key = function(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); };
+  const s = new Date(rec.startAt), e = new Date(rec.endAt);
+  const hits = (_loadingRecords || []).filter(function(r) {
+    return r && r.id !== excludeId && r.id !== rec.id && !r.deletedAt && !r.completed && !_isTransfer(r)
+      && (rec.thirdParty || r.thirdParty) && key(r.terminal) === key(rec.terminal) && s < new Date(r.endAt) && e > new Date(r.startAt);
+  });
+  const lines = hits.map(function(r) { return '• ' + _ldBargeLabel(r) + ' — ' + (r.grade || '') + ' ' + (Number(r.qty) || 0).toLocaleString() + ' MT (' + fmt24(new Date(r.startAt)) + ' → ' + fmt24(new Date(r.endAt)) + ')'; });
+  lines.terminal = hits.length ? String(hits[0].terminal).trim() : ''; // as it was booked
+  return lines;
+}
+// Before saving a Loading / transfer: our barges' commitments (not for a third-party
+// barge) and the terminal booked by a third-party barge at the same time.
+function _confirmLoadingSave(rec, excludeId) {
+  const t = _terminalClashes(rec, excludeId);
+  const tMsg = t.length ? '⚠ ' + (t.terminal || rec.terminal) + ' is already booked during this window:\n\n' + t.join('\n') : '';
+  if (rec.thirdParty) return !tMsg || confirm(tMsg + '\n\nSave this Loading anyway?');
+  return _confirmLoadingConflicts(rec.barge, rec.startAt, rec.endAt, excludeId, rec.fromBarge, tMsg);
+}
+
 function _readLoadingForm() {
-  const barge = (document.getElementById('ld-barge')?.value || '').trim();
+  let barge = (document.getElementById('ld-barge')?.value || '').trim();
+  let thirdParty = false;
   const terminal = (document.getElementById('ld-terminal')?.value || '').trim();
   const grade = document.getElementById('ld-grade')?.value || 'VLSFO';
   const qty = parseFloat(document.getElementById('ld-qty')?.value) || 0;
@@ -273,6 +307,13 @@ function _readLoadingForm() {
   if (!deal) dealId = ''; // a removed deal
   else if ((deal.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO') !== grade) { alert('The deal "' + (deal.supplier || '') + '" is for ' + (deal.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO') + ' — pick a ' + grade + ' deal, or "No deal".'); return null; }
 
+  if (barge === '__other') {
+    if (xfer) { alert('A barge transfer is between our own barges.'); return null; }
+    const nm = ((document.getElementById('ld-barge-other') || {}).value || '').trim().replace(/\s+/g, ' ');
+    if (!nm) { alert('Type the name of the third-party barge.'); return null; }
+    const own = _fleetNow().find(function(b) { return String(b.name || '').trim().toLowerCase() === nm.toLowerCase(); });
+    if (own) barge = own.name; else { barge = nm; thirdParty = true; } // one of ours typed: it is ours
+  }
   const fromBarge = xfer ? ((document.getElementById('ld-from-barge') || {}).value || '').trim() : '';
   if (xfer) {
     if (!fromBarge || !barge) { alert('Choose the barge that discharges and the barge that receives.'); return null; }
@@ -315,7 +356,7 @@ function _readLoadingForm() {
     endOverridden: !!endOverride,
     surveyor,
     notes,
-  }, startWin ? { startWin } : {}, dealId ? { dealId } : {});
+  }, startWin ? { startWin } : {}, dealId ? { dealId } : {}, thirdParty ? { thirdParty: true } : {});
 }
 
 function _clearLoadingForm() {
@@ -325,6 +366,7 @@ function _clearLoadingForm() {
   });
   const dl = document.getElementById('ld-deal');
   if (dl) { delete dl.dataset.manual; delete dl.dataset.own; dl.value = ''; }
+  const bo = document.getElementById('ld-barge-other'); if (bo) bo.value = '';
   _ldRefreshDealSelect();
 }
 
@@ -377,14 +419,14 @@ function _checkLoadingConflict(bargeName, startAt, endAt, excludeLoadingId, pair
   return conflicts;
 }
 
-function _confirmLoadingConflicts(bargeName, startAt, endAt, excludeLoadingId, fromBarge) {
+function _confirmLoadingConflicts(bargeName, startAt, endAt, excludeLoadingId, fromBarge, extraMsg) {
   // A transfer occupies both barges: each is checked.
   const names = fromBarge ? [fromBarge, bargeName] : [bargeName];
   const pairKey = fromBarge ? [String(fromBarge), String(bargeName)].sort().join('|') : '';
   const parts = names.map(function(n) { return { n: n, c: _checkLoadingConflict(n, startAt, endAt, excludeLoadingId, pairKey) }; }).filter(function(x) { return x.c.length; });
-  if (!parts.length) return true;
+  if (!parts.length && !extraMsg) return true;
   return confirm(
-    parts.map(function(x) { return `⚠ ${x.n} is already committed during this window:\n\n` + x.c.map(c => '• ' + c).join('\n'); }).join('\n\n') +
+    parts.map(function(x) { return `⚠ ${x.n} is already committed during this window:\n\n` + x.c.map(c => '• ' + c).join('\n'); }).concat(extraMsg ? [extraMsg] : []).join('\n\n') +
     `\n\nSave this ${fromBarge ? 'transfer' : 'Loading'} anyway?`
   );
 }
@@ -569,7 +611,7 @@ function addLoadingRecord() {
   // checked against the others where they end up (a Loading moved after this transfer is not in its way)
   const before = _loadingRecords.slice();
   placed.records.slice(0, -1).forEach(function(r, i) { _loadingRecords[i] = r; });
-  if (!_confirmLoadingConflicts(rec.barge, rec.startAt, rec.endAt, null, rec.fromBarge)) { before.forEach(function(r, i) { _loadingRecords[i] = r; }); return; }
+  if (!_confirmLoadingSave(rec, null)) { before.forEach(function(r, i) { _loadingRecords[i] = r; }); return; }
   _xferMovesToast(placed.moves);
   _loadingRecords.push(rec);
   saveLoadingRecords();
@@ -591,7 +633,9 @@ function editLoadingRecord(id) {
   if (kindEl) { kindEl.value = _isTransfer(rec) ? 'transfer' : 'loading'; _ldKindChanged(); }
   _populateLoadingBargeSelect();
   const bargeSel = document.getElementById('ld-barge');
-  if (bargeSel && rec.barge) bargeSel.value = rec.barge;
+  if (bargeSel && rec.barge) bargeSel.value = rec.thirdParty ? '__other' : rec.barge;
+  const boEl = document.getElementById('ld-barge-other'); if (boEl) boEl.value = rec.thirdParty ? rec.barge : '';
+  _ldOtherBargeUi();
   const fromSel = document.getElementById('ld-from-barge');
   if (fromSel && rec.fromBarge) fromSel.value = rec.fromBarge;
   document.getElementById('ld-terminal').value = rec.terminal || '';
@@ -630,6 +674,7 @@ function updateLoadingRecord(id) {
   let next = Object.assign({}, _loadingRecords[idx], data, { id: id, updatedAt: Date.now() });
   if (!data.startWin) delete next.startWin;
   if (!data.dealId) delete next.dealId;
+  if (!data.thirdParty) delete next.thirdParty;
   if (!_isTransfer(data)) { delete next.kind; delete next.fromBarge; delete next.hoseHours; delete next.reqStartAt; }
   if (data.grade !== 'BOTH') delete next.qtyM;
   else { delete next.blQty; delete next.blAt; delete next.blDate; } // a transfer has no BL
@@ -640,7 +685,7 @@ function updateLoadingRecord(id) {
   next = placed.records[idx];
   const before = _loadingRecords.slice();
   placed.records.forEach(function(r, i) { _loadingRecords[i] = r; });
-  if (!_confirmLoadingConflicts(next.barge, next.startAt, next.endAt, id, next.fromBarge)) { before.forEach(function(r, i) { _loadingRecords[i] = r; }); return; }
+  if (!_confirmLoadingSave(next, id)) { before.forEach(function(r, i) { _loadingRecords[i] = r; }); return; }
   _xferMovesToast(placed.moves);
   saveLoadingRecords();
   cancelLoadingEdit();
