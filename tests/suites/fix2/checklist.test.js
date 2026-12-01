@@ -222,7 +222,7 @@ async function scenario(browser, name, fn, expectedErr) {
 
   /* B3 — ids: older records, a Pending saved record, re-save after delete */
   await scenario(browser, 'B3 ids', async (openT) => {
-    const old = { id: 'v_zulu_1700000000000', checklistUid: 'v_zulu', vessel: 'ZULU', areaCode: 'FUJ-A', area: 'FUJ-A', dateStr: 'x', supplyDate: new Date(Date.now() - 2 * 86400000).toISOString(), vlsfoAct: 300, mgoAct: 0, barge: 'Barge 1', supplied: true, savedAt: new Date(Date.now() - 2 * 86400000).toISOString() };
+    const old = { id: 'v_zulu_1700000000000', checklistUid: 'v_zulu', vessel: 'ZULU', areaCode: 'FUJ-A', area: 'FUJ-A', dateStr: 'x', supplyDate: U.thisMonthIso(2 * 1440), vlsfoAct: 300, mgoAct: 0, barge: 'Barge 1', supplied: true, savedAt: U.thisMonthIso(2 * 1440) }; // this month (on the 1st, 2 days ago is archived)
     const pending = { id: 'n_n2_1700000000001', checklistUid: 'n_n2', nomUid: 'n2', vessel: 'BRAVO', areaCode: 'FUJ-A', area: 'FUJ-A', dateStr: 'x', supplyDate: new Date().toISOString(), vlsfoNom: 50, vlsfoAct: 0, mgoAct: 0, barge: 'Barge 1', supplied: false, savedAt: new Date().toISOString() };
     const s = seed(); s.records = [old, pending]; s.state.bakedSupplyIds = { 1: ['v_zulu_1700000000000'] };
     const db = H.createDb({ workspace: s, realtime: false });

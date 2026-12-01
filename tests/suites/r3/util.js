@@ -63,6 +63,7 @@ function writes(db, uid) { return db.log.filter(o => o.uid === uid && o.table ==
 function thisMonthIso(minsAgo) {
   const DUBAI = 4 * 3600000, now = Date.now(), d = new Date(now + DUBAI), m = minsAgo || 0;
   const monthStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - DUBAI;
-  return new Date(Math.max(monthStart + (1440 - m) * 1000, now - m * 60000)).toISOString();
+  // never before the month start (m up to a day keeps its order: 1s per minute after the start)
+  return new Date(Math.max(monthStart + Math.max(1, 1440 - m) * 1000, now - m * 60000)).toISOString();
 }
 module.exports = { thisMonthIso, H, APP, seedPayload, check, summary, realErrors, open, helpers, row, writes };

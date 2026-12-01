@@ -5,6 +5,7 @@
    node xss.test.js [appDir] */
 const path = require('path');
 const H = require('../../harness/harness.js');
+const { thisMonthIso } = require('../r3/util.js');
 const appDir = process.argv[2] || H.APP_DIR;
 const X = `"'><img src=x onerror="window.__xss=(window.__xss||0)+1">`;
 
@@ -25,10 +26,12 @@ function workspace() {
     dateStr: X, supplyDate: iso(t), savedAt: iso(t), vlsfoNom: 500, vlsfoAct: 480, mgoNom: 50, mgoAct: 40, bdnV: X, bdnM: X,
     supplied: true, remarks: X, port: X,
   }, extra || {});
-  const records = [sup('r1', now - 2 * day), sup('r2', now - 40 * day), sup("r'3\"", now - 1 * day)];
+  // "recent" supplies stay in this month (on the 1st, 1–2 days ago is last month: archived on load)
+  const recent = mins => Date.parse(thisMonthIso(mins));
+  const records = [sup('r1', recent(2 * 1440)), sup('r2', now - 40 * day), sup("r'3\"", recent(1440))];
   const dlEntry = (id, t) => ({ id, checklistUid: 'cl_' + id, nomUid: 'nx_' + id, vessel: X, dateStr: X, supplyDate: iso(t), barge: X, vlsfoAct: 480, mgoAct: 40, loggedAt: iso(t), remarks: X });
   const deliveryLog = {};
-  [now - 2 * day, now - 40 * day, now - 70 * day].forEach((t, i) => {
+  [recent(2 * 1440), now - 40 * day, now - 70 * day].forEach((t, i) => {
     deliveryLog[monthKey(t)] = { timely: [dlEntry('t' + i, t)], delayed: [dlEntry('d' + i, t)], disputes: [Object.assign(dlEntry('p' + i, t), { isDispute: true })] };
   });
   const lastY = new Date(now - 400 * day).getFullYear();
