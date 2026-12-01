@@ -114,7 +114,7 @@ async function scenario(browser, name, fn) {
     check('B3 Excel: "BDN Date" columns per grade instead of "Date of Supply"', head.join('|') === 'S.No.|Vessel Name|VLSFO Qty (MT)|BDN No. (VLSFO)|BDN Date (VLSFO)|MGO Qty (MT)|BDN No. (LSMGO)|BDN Date (LSMGO)|Barge' && !/Date of Supply/.test(flat), { head, dialogs: xl.dialogs });
     check('B3 Excel: entered BDN dates shown (date only, no time)', /1 \| VITORIA \| 697\.5 \| BDN-1 \| 30 Oct 2026 \| 120 \| BDN-2 \| 31 Oct 2026 \| Barge 1/.test(flat), flat.slice(0, 900));
     check('B3 Excel: not entered → the supply day marked *, nothing for the grade not supplied, and the note', flat.includes('2 | DAISY | 0 |  |  | 449 | M/77 | ' + xl.day + ' * | Barge 1') && /\* BDN date not entered yet — the supply date is shown\./.test(flat) && !/\d\d:\d\d/.test(xl.rows.slice(xl.rows.indexOf(head) + 1).map(r => r.join(' ')).join(' ')), { day: xl.day, flat: flat.slice(0, 1200) });
-    check('B3 Excel: totals unchanged (VLSFO 697.5, MGO 569)', /\| TOTAL \| 697\.5 \|  \|  \| 569 \|/.test(flat), flat.slice(-400));
+    check('B3 Excel: totals unchanged (VLSFO 697.5, MGO 569)', /\| Total \| 697\.5 \|  \|  \| 569 \|/.test(flat), flat.slice(-400));
     const pdf = await A.page.evaluate(async () => {
       let html = ''; const orig = _flowExportReportPDF; _flowExportReportPDF = async h => { html = h; };
       try { await downloadMonthlyReportPDF(null); } finally { _flowExportReportPDF = orig; }

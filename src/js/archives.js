@@ -464,11 +464,25 @@ function _flowReportPDFHTML(opts) {
       + '<td>' + esc(r.barge || '—') + '</td><td>' + esc(r.port || '—') + '</td></tr>';
   }).join('');
   var metaHTML = opts.metaLines.map(function(l){ return '<div><strong>' + esc(l[0]) + ':</strong> ' + esc(l[1]) + '</div>'; }).join('');
+  var L = opts.letter, serif = 'font-family:\'Times New Roman\',Times,serif;';
+  // Monthly Report: the letter top (Harbour Master, FUJ) or the barges' monthly report (KFK / all ports)
+  var top = !L ? '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0 8px;border-bottom:2px solid #0F1E30;margin-bottom:12px;">'
+      + '<div><div style="font-size:16pt;font-weight:700;color:#0F1E30">FLOW — Monthly Supply Report</div>'
+      + '<div style="display:inline-block;padding:3px 12px;background:#0F1E30;color:#fff;border-radius:20px;font-size:9pt;font-weight:700;margin-top:4px">' + esc(opts.badge) + '</div></div>'
+      + '<div style="text-align:right;font-size:8.5pt;color:#7891A8">' + metaHTML + '</div></div>'
+    : L.kind === 'hm'
+      ? '<div class="rpt-letter hm" style="margin-bottom:14px;font-size:10pt;font-weight:700;color:#000">'
+        + '<div style="text-align:right">' + esc(L.date) + '</div>'
+        + L.to.map(function(t) { return '<div>' + esc(t) + '</div>'; }).join('')
+        + '<div style="' + serif + 'text-align:center;font-size:12.5pt;margin-top:14px">' + esc(L.title) + '</div>'
+        + '<div style="' + serif + 'text-align:center;font-size:12.5pt;margin-top:2px">' + esc(L.period) + '</div></div>'
+      : '<div class="rpt-letter kfk" style="margin-bottom:14px;text-align:center">'
+        + '<div style="font-family:Cambria,Georgia,serif;font-size:17pt;color:#1F3864;padding:8px 0;border-top:1px solid #7F7F7F;border-bottom:1px solid #7F7F7F;letter-spacing:.02em">' + esc(L.titleLead) + '<b>' + esc(L.titleBarges) + '</b></div>'
+        + '<div style="font-size:10.5pt;font-weight:700;color:#000;margin-top:12px">' + esc(L.intro) + '</div></div>';
+  var signHTML = opts.sign ? '<div class="rpt-sign" style="margin-top:28px;font-size:10pt;font-weight:700;color:#000;line-height:1.9">'
+      + '<div>Signature :</div><div>Name : &nbsp;' + esc(opts.sign.name) + '</div><div>Title &nbsp; : &nbsp;' + esc(opts.sign.title) + '</div></div>' : '';
   return '<div style="font-family:\'Segoe UI\',Arial,sans-serif; font-size:9pt; color:#0F1E30; background:#fff; padding:20px;">'
-    + '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0 8px;border-bottom:2px solid #0F1E30;margin-bottom:12px;">'
-    + '<div><div style="font-size:16pt;font-weight:700;color:#0F1E30">FLOW — Monthly Supply Report</div>'
-    + '<div style="display:inline-block;padding:3px 12px;background:#0F1E30;color:#fff;border-radius:20px;font-size:9pt;font-weight:700;margin-top:4px">' + esc(opts.badge) + '</div></div>'
-    + '<div style="text-align:right;font-size:8.5pt;color:#7891A8">' + metaHTML + '</div></div>'
+    + top
     + '<style>'
     + 'table{width:100%;border-collapse:collapse;font-size:8pt;}'
     + 'thead{background:#0F1E30;}'
@@ -484,18 +498,20 @@ function _flowReportPDFHTML(opts) {
     + 'tr.tot td.v{background:#1D4ED8;color:#fff;}'
     + 'tr.tot td.m{background:#C2570A;color:#fff;}'
     + 'td.bdn-date{white-space:nowrap;}'
+    + (L ? 'tr.tot td,tr.tot td.v,tr.tot td.m{background:#F8CBAD;color:#000;border-top:1pt solid #000;border-bottom:1pt solid #000;}tr.tot td.v,tr.tot td.m{background:#F4B183;}' : '')
     + '</style>'
     + (bd
       ? '<table><thead><tr><th>S.No.</th><th>Vessel</th><th class="v">VLSFO (MT)</th><th>BDN (VLSFO)</th><th>BDN date</th><th class="m">MGO (MT)</th><th>BDN (LSMGO)</th><th>BDN date</th><th>Barge</th><th>Port</th></tr></thead>'
         + '<tbody>' + tableRows
-        + '<tr class="tot"><td colspan="2">TOTAL</td><td class="v">' + fmtMT(totV) + ' MT</td><td></td><td></td><td class="m">' + fmtMT(totM) + ' MT</td><td></td><td></td><td></td><td></td></tr>'
+        + '<tr class="tot"><td colspan="2"' + (L ? ' style="text-align:center"' : '') + '>' + (L ? 'Total' : 'TOTAL') + '</td><td class="v">' + fmtMT(totV) + ' MT</td><td></td><td></td><td class="m">' + fmtMT(totM) + ' MT</td><td></td><td></td><td></td><td></td></tr>'
         + '</tbody></table>'
         + (anyStar ? '<div style="margin-top:6px;font-size:7.5pt;color:#B8790F">' + esc(_RPT_BDN_NOTE) + '</div>' : '')
+        + signHTML
       : '<table><thead><tr><th>S.No.</th><th>Vessel</th><th>Date</th><th class="v">VLSFO (MT)</th><th>BDN (VLSFO)</th><th class="m">MGO (MT)</th><th>BDN (LSMGO)</th><th>Barge</th><th>Port</th></tr></thead>'
         + '<tbody>' + tableRows
         + '<tr class="tot"><td colspan="3">TOTAL</td><td class="v">' + fmtMT(totV) + ' MT</td><td></td><td class="m">' + fmtMT(totM) + ' MT</td><td></td><td></td><td></td></tr>'
         + '</tbody></table>')
-    + '<div style="margin-top:14px;padding-top:8px;border-top:1px solid #E2E8F0;font-size:7.5pt;color:#7891A8;text-align:center">FLOW — Bunker Planning System · ' + (opts.footerNote || 'System-generated for operational reference only.') + '</div>'
+    + (L ? '' : '<div style="margin-top:14px;padding-top:8px;border-top:1px solid #E2E8F0;font-size:7.5pt;color:#7891A8;text-align:center">FLOW — Bunker Planning System · ' + (opts.footerNote || 'System-generated for operational reference only.') + '</div>')
     + '</div>';
 }
 // Renders the built HTML off-screen, rasterizes it, and saves/shares it as a
