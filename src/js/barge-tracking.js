@@ -254,6 +254,7 @@ function _populateLoadingBargeSelect() {
   if (dl) dl.innerHTML = [...new Set((_loadingRecords || []).filter(function(r) { return r && r.thirdParty && !r.deletedAt && r.barge; }).map(function(r) { return String(r.barge); }))]
     .sort().map(function(n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
   if (typeof _ldOtherBargeUi === 'function') _ldOtherBargeUi();
+  if (typeof _ldAfterJobOptions === 'function') _ldAfterJobOptions();
   if (typeof _ldKind === 'function' && _ldKind() === 'transfer') _ldSyncFromBarge();
 }
 

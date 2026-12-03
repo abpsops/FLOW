@@ -688,13 +688,15 @@ function getVessels(quiet) {
 /* The planner's inputs that live outside the vessel and barge rows: transit
    and hose-up hours, and a barge's Unavailable blocks. planSchedule() takes
    them as a plain object so it never reads app state itself. */
-function _planCtxLive() {
+function _planCtxLive(withAnchored) {
   const hoseHrs = _calcParams.hoseHrs, travelHrs = _calcParams.travelHrs;
+  // withAnchored: a transfer started after a chosen supply holds the supplies after it back
+  const anchored = withAnchored && typeof _xferAnchoredIds === 'function' ? _xferAnchoredIds() : [];
   // Vessel supplies come first: a barge transfer that has not started yet does
   // not hold a supply back — it is moved after the supplies instead
   // (_xferApplyPlacement). One already under way keeps both barges busy.
   const nowT = Date.now();
-  return { hoseHrs, travelHrs, blocksFor: b => _blocksForBarge(b.id, b.name).concat(_transferBlocksForBarge(b.id, b.name).filter(bk => new Date(bk.start).getTime() <= nowT)) };
+  return { hoseHrs, travelHrs, blocksFor: b => _blocksForBarge(b.id, b.name).concat(_transferBlocksForBarge(b.id, b.name).filter(bk => new Date(bk.start).getTime() <= nowT || anchored.indexOf(bk.transferId) !== -1)) };
 }
 
 /* Earliest start ≥ `start` for a job on `barge` that doesn't touch any of its
