@@ -54,7 +54,7 @@
         </select>
       </div>
       <div class="field ld-xfer-only" id="ld-from-barge-field" style="min-width:220px;display:none"><label for="ld-from-barge">From barge <span style="font-weight:400;color:var(--muted)">— discharges</span></label>
-        <select id="ld-from-barge" onchange="_ldSyncFromBarge();_recalcLoadingEstimate()"></select>
+        <select id="ld-from-barge" onchange="_ldSyncFromBarge();_ldAfterJobOptions();_recalcLoadingEstimate()"></select>
       </div>
       <span class="ld-xfer-only hint inf" id="ld-xfer-hint" style="display:none;font-size:11.5px;color:var(--xfer);font-weight:600;padding-bottom:9px">Both barges are busy for the transfer · ROB is updated by hand on Barge Fleet</span>
     </div>
@@ -63,7 +63,7 @@
 
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:12px">
       <div class="field"><label for="ld-barge" id="ld-barge-label">Barge</label>
-        <select id="ld-barge" onchange="_ldOtherBargeUi();_recalcLoadingEstimate()"></select>
+        <select id="ld-barge" onchange="_ldOtherBargeUi();_ldAfterJobOptions();_recalcLoadingEstimate()"></select>
         <input type="text" id="ld-barge-other" list="ld-other-barge-list" maxlength="60" placeholder="Third-party barge name, e.g. MT ALPHA STAR" aria-label="Third-party barge name" style="display:none;margin-top:6px">
         <datalist id="ld-other-barge-list"></datalist>
       </div>
@@ -84,6 +84,9 @@
       <div class="field"><label for="ld-start-time">Start Time (24h)</label><input type="text" id="ld-start-time" inputmode="numeric" placeholder="HH:MM" maxlength="5" value="08:00" oninput="_maskTime24Input(this)" onblur="_validateTime24Input(this)"></div>
       <div class="field ld-load-only"><label for="ld-pre-ops">Pre-Loading Ops (hrs)</label><input type="number" id="ld-pre-ops" min="0" step="0.5" value="2.5" title="Berthing, connection, line-up — before pumping starts" oninput="_recalcLoadingEstimate()"></div>
       <div class="field ld-load-only"><label for="ld-post-ops">Post-Loading Ops (hrs)</label><input type="number" id="ld-post-ops" min="0" step="0.5" value="3.5" title="Disconnection, sampling, documentation — after pumping ends" oninput="_recalcLoadingEstimate()"></div>
+      <div class="field ld-xfer-only" style="grid-column:span 2;display:none"><label for="ld-after-job">Start after supply <span style="font-weight:400;color:var(--muted)">— optional: right after it, the supplies after it wait</span></label>
+        <select id="ld-after-job" onchange="_ldAfterJobChanged()"><option value="">— at the date and time typed</option></select>
+      </div>
     </div>
     <!-- Start given only as a part of the day (AM / PM …): start = frame start, completion = frame end + duration (worst case). -->
     <div class="field tf-row ld-tf-row" style="margin:-4px 0 12px">

@@ -254,6 +254,47 @@ function _ldToggleStartWin() {
 }
 function _ldStartWinChanged() { const sel = document.getElementById('ld-start-win'); if (sel) _ldSetStartWin(sel.value); }
 
+// "Start after supply" (a transfer): the upcoming supplies of its two barges, in time order.
+// Picked: the start is right after that supply (filled in, not typed) and follows it on every
+// Generate Schedule (_xferPlaceAll); the supplies after it on either barge wait for it.
+function _ldAfterKey(a) { return a ? (a.nomUid ? 'n:' + a.nomUid : 'v:' + String(a.name || '')) : ''; }
+function _ldAfterJobOptions(selected) {
+  const sel = document.getElementById('ld-after-job'); if (!sel) return;
+  const keep = selected !== undefined ? selected : (sel._jobs && sel._jobs[sel.value]) || null;
+  const from = ((document.getElementById('ld-from-barge') || {}).value || ''), to = ((document.getElementById('ld-barge') || {}).value || '');
+  const now = Date.now();
+  const jobs = (_lastSched || []).filter(function(j) {
+    return j && (j.bargeLabel === from || j.bargeLabel === to) && new Date(j.etc).getTime() > now && !(typeof _isScheduleItemCompleted === 'function' && _isScheduleItemCompleted(j));
+  }).sort(function(a, b) { return new Date(a.bargeStart) - new Date(b.bargeStart); });
+  const map = {};
+  let html = '<option value="">— at the date and time typed</option>';
+  jobs.forEach(function(j) {
+    const a = { nomUid: j.nomUid || '', name: j.name }, k = _ldAfterKey(a);
+    if (map[k]) return;
+    map[k] = a;
+    html += '<option value="' + esc(k) + '">' + esc(j.name + ' · ' + j.bargeLabel + ' · ETC ' + fmt24(new Date(j.etc))) + '</option>';
+  });
+  const kk = _ldAfterKey(keep);
+  if (keep && !map[kk]) { map[kk] = keep; html += '<option value="' + esc(kk) + '">' + esc(keep.name + ' — no longer in the schedule (keeps its time)') + '</option>'; }
+  sel.innerHTML = html; sel._jobs = map; sel.value = kk && map[kk] ? kk : '';
+  _ldAfterJobChanged(true);
+}
+function _ldAfterJob() { const sel = document.getElementById('ld-after-job'); return sel && sel.value && sel._jobs ? sel._jobs[sel.value] || null : null; }
+// When the transfer starts after the supply picked: its ETC (+ refuel) + contingency + travel.
+function _ldAfterJobStart(a) {
+  const j = _xferAnchorJob(a, (_lastSched || []).filter(function(x) { return !(typeof _isScheduleItemCompleted === 'function' && _isScheduleItemCompleted(x)); }));
+  if (!j) return null;
+  const e0 = new Date(j.refuelSlot && j.refuelSlot.rfEnd ? j.refuelSlot.rfEnd : j.etc).getTime();
+  return isFinite(e0) ? new Date(e0 + (_contingencyHrs() + ((_calcParams && _calcParams.travelHrs) || 0)) * 3600000) : null;
+}
+function _ldAfterJobChanged(quiet) {
+  const a = _ldKind() === 'transfer' ? _ldAfterJob() : null, st = a ? _ldAfterJobStart(a) : null;
+  const d = document.getElementById('ld-start-date'), t = document.getElementById('ld-start-time'), w = document.getElementById('ld-start-win-chk');
+  if (st) { if (w && w.checked) _ldSetStartWin(''); if (d) d.value = _localDateInputStr(st); if (t) t.value = _localTimeInputStr(st); }
+  [d, t, w].forEach(function(el) { if (el) el.disabled = !!st; });
+  if (!quiet) _recalcLoadingEstimate();
+}
+
 // "Other (third party)…" in the Barge list: the box for its name shows.
 function _ldOtherBargeUi() {
   const sel = document.getElementById('ld-barge'), inp = document.getElementById('ld-barge-other');
@@ -325,8 +366,9 @@ function _readLoadingForm() {
   if (!startDateStr) { alert('Select a ' + (xfer ? 'transfer' : 'loading') + ' start date.'); return null; }
   if (xfer && !_xferRate(fromBarge, grade)) { alert(fromBarge + ' has no ' + (grade === 'VLSFO' ? 'VLSFO' : 'MGO') + ' pump rate — set it on Barge Fleet first.'); return null; }
 
-  const startWin = _ldStartWin();
-  const start = new Date(startDateStr + 'T' + (startWin ? pad(_etaFrame(startWin).from) + ':00' : startTimeStr) + ':00');
+  const afterJob = xfer ? _ldAfterJob() : null, afterAt = afterJob ? _ldAfterJobStart(afterJob) : null;
+  const startWin = afterAt ? '' : _ldStartWin();
+  const start = afterAt || new Date(startDateStr + 'T' + (startWin ? pad(_etaFrame(startWin).from) + ':00' : startTimeStr) + ':00');
   if (isNaN(start)) { alert('That start date/time isn\'t valid.'); return null; }
 
   const xd = xfer ? _xferDuration(fromBarge, grade, qty, qtyM) : null;
@@ -342,7 +384,7 @@ function _readLoadingForm() {
       startAt: start.toISOString(), endAt: end.toISOString(), reqStartAt: start.toISOString(),
       preOpsHours: 0, pumpHours: pumpHrs, postOpsHours: 0, hoseHours: xd.hose, estimatedHours: totalHrs,
       endOverridden: !!endOverride, surveyor: surveyor, notes: notes,
-    }, startWin ? { startWin: startWin } : {});
+    }, startWin ? { startWin: startWin } : {}, afterJob ? { afterJob: { nomUid: afterJob.nomUid || '', name: afterJob.name } } : {});
   }
 
   return Object.assign({
@@ -367,6 +409,7 @@ function _clearLoadingForm() {
   const dl = document.getElementById('ld-deal');
   if (dl) { delete dl.dataset.manual; delete dl.dataset.own; dl.value = ''; }
   const bo = document.getElementById('ld-barge-other'); if (bo) bo.value = '';
+  const aj = document.getElementById('ld-after-job'); if (aj) { aj.value = ''; _ldAfterJobChanged(true); }
   _ldRefreshDealSelect();
 }
 
@@ -471,11 +514,21 @@ function _xferPlaceAll(records, sched, barges) {
     const xd = _xferDuration(r.fromBarge || '', r.grade, Number(r.qty) || 0, Number(r.qtyM) || 0);
     if (xd.total > 0) calc[r.id] = { pump: xd.pump, hose: xd.hose, total: xd.total, frame: r.startWin && typeof _etaFrameHrs === 'function' ? _etaFrameHrs(r.startWin) : 0 };
   });
+  const cont = _contingencyHrs() * H;
+  // "Start after supply": right after that supply (its ETC + contingency + travel, the gap used for
+  // every job); the supply done or gone from the schedule: the transfer keeps the time it has
+  const fixedOf = function(r) {
+    if (!r.afterJob) return null;
+    const j = _xferAnchorJob(r.afterJob, jobs);
+    if (!j) return new Date(r.startAt).getTime();
+    const e0 = new Date(j.refuelSlot && j.refuelSlot.rfEnd ? j.refuelSlot.rfEnd : j.etc).getTime();
+    return isFinite(e0) ? e0 + cont + tr : new Date(r.startAt).getTime();
+  };
   const transfers = todo.map(function(r) {
     const st = new Date(r.startAt).getTime(), en = new Date(r.endAt).getTime();
     const req = new Date(r.reqStartAt || r.startAt).getTime();
-    const c = calc[r.id];
-    return { id: r.id, from: r.fromBarge || '', to: _resolveRecordBargeName(r), req: new Date(Math.max(req, now)), durMs: c ? Math.round((c.frame + c.total) * H) : en - st };
+    const c = calc[r.id], fx = fixedOf(r);
+    return { id: r.id, from: r.fromBarge || '', to: _resolveRecordBargeName(r), req: new Date(fx != null ? fx : Math.max(req, now)), fixedStart: fx, durMs: c ? Math.round((c.frame + c.total) * H) : en - st };
   }).filter(function(t) { return isFinite(t.req.getTime()) && t.durMs > 0; })
     .sort(function(a, b) { return (a.req - b.req) || String(a.id).localeCompare(String(b.id)); });
   const busyFor = function(name) {
@@ -554,6 +607,10 @@ function _xferPlaceAll(records, sched, barges) {
     const figs = c && (r.pumpHours !== c.pump || r.hoseHours !== c.hose || r.estimatedHours !== c.total) ? { pumpHours: c.pump, hoseHours: c.hose, estimatedHours: c.total } : null;
     if (r.startAt === sIso && r.endAt === eIso && !figs) return r;
     if (r.startAt === sIso) return Object.assign({}, r, { endAt: eIso, updatedAt: Date.now() }, figs || {}); // only its length changed
+    if (r.afterJob && _isTransfer(r)) { // follows its supply: that is where it was asked for, not a move
+      const nx = Object.assign({}, r, { startAt: sIso, endAt: eIso, reqStartAt: sIso, updatedAt: Date.now() }, figs || {});
+      delete nx.startWin; return nx;
+    }
     const next = Object.assign({}, r, { startAt: sIso, endAt: eIso, reqStartAt: r.reqStartAt || r.startAt, updatedAt: Date.now() }, figs || {});
     delete next.startWin; // a moved transfer / Loading starts at an exact time
     moves.push({ id: r.id, kind: _isTransfer(r) ? 'transfer' : 'loading', from: r.fromBarge || '', to: _resolveRecordBargeName(r), barge: _resolveRecordBargeName(r),
@@ -585,7 +642,22 @@ function _xferDurationText(r) {
 }
 // "Moved after the vessel supplies — asked for 22 Nov 2026 06:00" (transfer) /
 // "Moved after the barge transfer — asked for …" (Loading); '' when it starts as asked.
+// "Start after supply": the supply a transfer was asked to follow, in the schedule given
+// (by nomination, else by name); null once it is done or gone.
+function _xferAnchorJob(a, sched) {
+  if (!a) return null;
+  const nm = String(a.name || '').trim().toUpperCase();
+  return (sched || []).find(function(j) { return j && a.nomUid && j.nomUid === a.nomUid; })
+    || (sched || []).find(function(j) { return j && !a.nomUid && nm && String(j.name || '').trim().toUpperCase() === nm; }) || null;
+}
+// Transfers still ahead that follow a chosen supply (they hold the supplies after them back).
+function _xferAnchoredIds() {
+  const now = Date.now();
+  return (_loadingRecords || []).filter(function(r) { return r && _isTransfer(r) && r.afterJob && !r.deletedAt && !r.completed && new Date(r.startAt).getTime() > now; }).map(function(r) { return r.id; });
+}
+function _xferAfterNote(r) { return r && _isTransfer(r) && r.afterJob && r.afterJob.name ? 'Starts after ' + r.afterJob.name + '\'s supply' : ''; }
 function _xferMovedNote(r) {
+  if (r && r.afterJob && _isTransfer(r) && !r.completed) return _xferAfterNote(r);
   if (!r || !r.reqStartAt || r.completed) return '';
   const req = new Date(r.reqStartAt), st = new Date(r.startAt);
   if (isNaN(req.getTime()) || isNaN(st.getTime()) || st.getTime() === req.getTime()) return '';
@@ -638,6 +710,7 @@ function editLoadingRecord(id) {
   _ldOtherBargeUi();
   const fromSel = document.getElementById('ld-from-barge');
   if (fromSel && rec.fromBarge) fromSel.value = rec.fromBarge;
+  _ldAfterJobOptions(rec.afterJob || null);
   document.getElementById('ld-terminal').value = rec.terminal || '';
   document.getElementById('ld-grade').value = rec.grade || 'VLSFO';
   document.getElementById('ld-qty').value = rec.qty || '';
@@ -646,6 +719,7 @@ function editLoadingRecord(id) {
   document.getElementById('ld-start-date').value = _localDateInputStr(start);
   document.getElementById('ld-start-time').value = _localTimeInputStr(start);
   _ldSetStartWin(rec.startWin || '');
+  _ldAfterJobChanged(true); // after a supply: its start is filled in, not typed
   // A transfer has no ops hours: the hidden fields keep the defaults, so switching it to a loading starts from them.
   document.getElementById('ld-pre-ops').value = (!_isTransfer(rec) && rec.preOpsHours != null ? rec.preOpsHours : 2.5);
   document.getElementById('ld-post-ops').value = (!_isTransfer(rec) && rec.postOpsHours != null ? rec.postOpsHours : 3.5);
@@ -675,6 +749,7 @@ function updateLoadingRecord(id) {
   if (!data.startWin) delete next.startWin;
   if (!data.dealId) delete next.dealId;
   if (!data.thirdParty) delete next.thirdParty;
+  if (!data.afterJob) delete next.afterJob;
   if (!_isTransfer(data)) { delete next.kind; delete next.fromBarge; delete next.hoseHours; delete next.reqStartAt; }
   if (data.grade !== 'BOTH') delete next.qtyM;
   else { delete next.blQty; delete next.blAt; delete next.blDate; } // a transfer has no BL

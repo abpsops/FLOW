@@ -190,9 +190,10 @@ function placeTransfers(inp) {
   Object.keys(names).forEach(n => (inp.busyFor ? inp.busyFor(n) : []).forEach(x => add(n, new Date(x.s).getTime() - tr, new Date(x.e).getTime() + tr, x.kind, x.req == null ? null : new Date(x.req).getTime(), x.pair)));
   const out = [];
   (inp.transfers || []).forEach(t => {
-    let s = new Date(t.req).getTime();
+    // started right after a chosen supply (fixedStart): it keeps that place and the supplies after it wait
+    let s = t.fixedStart != null ? t.fixedStart : new Date(t.req).getTime();
     const d = Math.max(0, t.durMs || 0);
-    for (let guard = 0; guard < 1000; guard++) {
+    for (let guard = 0; t.fixedStart == null && guard < 1000; guard++) {
       // The transfer is done before a Loading on either barge asked for at or
       // after its own start (that Loading is moved after it — _xferPlaceAll),
       // so only a Loading asked for earlier holds the transfer back.
@@ -269,10 +270,20 @@ function calculate() {
     try { const live = computeLiveROB(b.id, b.name, b.vrob, b.mrob, null); openV = live.v; openM = live.m; } catch(e) {}
     opening[b.id] = { v: openV, m: openM };
   });
-  const { sched, vAl, mAl, blockMoves, totV, totM, bargeState } = planSchedule({ vessels, barges, opening, params: _planCtxLive() });
+  let plan = planSchedule({ vessels, barges, opening, params: _planCtxLive() });
   // Barge transfers go after the supplies just planned (saved times move with them).
   let xferMoves = [];
-  try { xferMoves = _xferApplyPlacement(sched, barges); } catch (e) { console.warn('ABPS: placing barge transfers failed', e); }
+  try { xferMoves = _xferApplyPlacement(plan.sched, barges); } catch (e) { console.warn('ABPS: placing barge transfers failed', e); }
+  // A transfer started after a chosen supply ("Start after supply") is in place now:
+  // plan again with it as a block, so the supplies after it on either barge wait for it.
+  try {
+    if (typeof _xferAnchoredIds === 'function' && _xferAnchoredIds().length) {
+      plan = planSchedule({ vessels, barges, opening, params: _planCtxLive(true) });
+      const m2 = _xferApplyPlacement(plan.sched, barges);
+      xferMoves = xferMoves.filter(m => !m2.some(n => n.id === m.id)).concat(m2);
+    }
+  } catch (e) { console.warn('ABPS: placing transfers after a supply failed', e); }
+  const { sched, vAl, mAl, blockMoves, totV, totM, bargeState } = plan;
 
   _bargeStates = bargeState; _bargeConfig = barges;
   // Compute aggregate last ETC across all barges (latest cursor = overall last completion)
