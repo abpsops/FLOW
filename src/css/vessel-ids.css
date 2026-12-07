@@ -103,3 +103,22 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 /* Loading onto a third-party barge */
 .ld-3p{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:4px;border:1px dashed var(--muted,#8a9bac);color:var(--sub,#55667a);font-size:9.5px;font-weight:700;letter-spacing:.03em;font-family:'DM Mono',monospace;vertical-align:middle;white-space:nowrap}
 .cal-ticket-loading .ld-3p{border-color:rgba(255,255,255,.75);color:#fff;font-size:7.5px;padding:0 4px}
+/* Checklist for Bunker Supply (Saved Records) */
+.bc-modal{position:fixed;inset:0;z-index:9998;background:var(--overlay,rgba(9,16,28,.52));display:none;align-items:center;justify-content:center;padding:16px}
+.bc-box{background:var(--surface);border-radius:14px;box-shadow:var(--sh-xl);width:min(1020px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.bc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)}
+.bc-title{font-size:16px;font-weight:700;color:var(--ink)}.bc-sub{font-size:12px;color:var(--sub);margin-top:3px}
+.bc-x{background:var(--surface2);border:none;border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--ink);font-weight:700}
+.bc-body{padding:14px 20px;overflow:auto;display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,1fr);gap:16px;align-items:start}
+.bc-ticks{width:100%;border-collapse:collapse;font-size:12px}
+.bc-ticks th{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub);text-align:left;padding:4px 6px;border-bottom:1px solid var(--border)}
+.bc-ticks td{padding:5px 6px;border-bottom:1px solid var(--border2)}.bc-ticks td:nth-child(n+3),.bc-ticks th:nth-child(n+3){text-align:center;width:46px}
+.bc-ticks input{width:16px;height:16px;accent-color:var(--azure);cursor:pointer}
+.bc-row{grid-column:1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bc-prep{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:var(--sub);margin-left:auto}.bc-prep input{width:150px}
+.bc-preview-wrap{grid-column:2;grid-row:1 / span 2;border:1px solid var(--border);border-radius:8px;background:#fff;overflow:hidden;height:min(560px,62vh)}
+#bc-preview{transform:scale(.5);transform-origin:0 0;width:794px}
+.bc-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--border)}
+@media (max-width:760px){.bc-body{grid-template-columns:1fr}.bc-preview-wrap{grid-column:1;grid-row:auto;height:300px}#bc-preview{transform:scale(.38)}}
+.sr-month-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}.sr-month-row select{width:auto;min-width:200px}
+.sr-archived-note{font-size:11.5px;color:var(--sub);background:var(--azure-lt,#eaf3fd);border:1px solid var(--azure-bd,#9cc3ee);border-radius:6px;padding:4px 10px}

@@ -4214,6 +4214,7 @@ function flowWelcomeGo(pageId) {
     </div>
   </div>
   <div id="saved-records-panel" style="background:var(--surface);box-shadow:var(--sh-in-xs);border-radius:var(--radius);padding:1.25rem 1.5rem;box-shadow:var(--sh-sm)">
+    <div class="sr-month-row"><label for="sr-month" style="font-size:12px;font-weight:700;color:var(--sub)">Month</label><select id="sr-month" onchange="renderSavedRecords()"></select><span id="sr-archived-note" class="sr-archived-note" hidden>Archived month — view only (it is in that month's Monthly Report)</span></div>
     <div id="saved-records-list"></div>
   </div>
 </div>
@@ -24109,8 +24110,38 @@ function _refreshReportViews() {
   if (_currentPage === 'reports' && typeof refreshReports === 'function') { try { refreshReports(); } catch (e) {} }
   if (_currentPage === 'dashboard' && typeof refreshDashboard === 'function') { try { refreshDashboard(); } catch (e) {} }
 }
+// The Month list of Saved Records: this month's (live) records, then each archived month,
+// newest first. An archived month is view only: the Checklist for Bunker Supply, no Edit / Delete.
+function _srMonths() {
+  const list = typeof _liveArchiveEntries === 'function' ? _liveArchiveEntries() : [];
+  list.sort((a, b) => (Number(b.yr) - Number(a.yr)) || (MO.indexOf(b.mon) - MO.indexOf(a.mon)));
+  return [{ key: 'live', label: 'This month (current records)' }].concat(list.map(e => ({ key: e.yr + '|' + e.mon, label: e.mon + ' ' + e.yr + ' — archived (' + e.arch.records.length + ')' })));
+}
+function _srChecklistBtn(src, id) {
+  return `<button class="btn-ghost sr-bc-btn" style="font-size:11px;padding:5px 12px" onclick="openBunkerChecklist('${escJs(src)}','${escJs(id)}')" title="Checklist for Bunker Supply — tick the documents, download as PDF or print">📋 Checklist</button>`;
+}
 function renderSavedRecords() {
   const el = document.getElementById('saved-records-list'); if (!el) return;
+  const sel = document.getElementById('sr-month'), months = _srMonths();
+  let key = sel && sel.value ? sel.value : 'live';
+  if (!months.some(m => m.key === key)) key = 'live';
+  if (sel) { sel.innerHTML = months.map(m => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join(''); sel.value = key; }
+  const note = document.getElementById('sr-archived-note'); if (note) note.hidden = key === 'live';
+  if (key !== 'live') {
+    const p = key.split('|'), arch = _archives[p[0]][p[1]], srMapA = _bargeColorMap();
+    const recs = (arch.records || []).slice().sort((a, b) => new Date(a.supplyDate) - new Date(b.supplyDate));
+    el.innerHTML = recs.length ? recs.map(r => `
+    <div class="saved-record-row sr-archived${r.sts ? ' is-sts' : ''}">
+      <div class="saved-record-info">
+        <div class="saved-record-vessel">${esc(r.vessel || r.name || '—')}${_stsTag(r)}</div>
+        <div class="saved-record-meta">${esc(r.dateStr || '')} &nbsp;|&nbsp; ${_bargeDot(r.barge, srMapA)}${esc(r.barge || r.bargeLabel || '—')} &nbsp;|&nbsp;
+          VLSFO: <strong>${_srQtyTxt(r, 'v')}</strong> &nbsp;|&nbsp; MGO: <strong>${_srQtyTxt(r, 'm')}</strong>${r.agent ? ` &nbsp;|&nbsp; Agent: ${esc(r.agent)}` : ''}</div>
+        ${(r.bdnV || r.bdnM) ? `<div class="saved-record-bdn" style="font-size:11px;color:var(--sub);margin-top:3px">BDN No.: ${[r.bdnV ? 'VLSFO <strong>' + esc(r.bdnV) + '</strong>' : '', r.bdnM ? 'LSMGO <strong>' + esc(r.bdnM) + '</strong>' : ''].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;align-items:center">${_srChecklistBtn(key, r.id)}</div>
+    </div>`).join('') : '<div style="font-size:13px;color:var(--muted);padding:12px 0;text-align:center">No records in this archived month.</div>';
+    return;
+  }
   if (!_savedSupplies.length) {
     el.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:12px 0;text-align:center">No saved records yet. Click "Save ✓" in the checklist to save supply records.</div>';
     return;
@@ -24136,6 +24167,7 @@ function renderSavedRecords() {
         <div style="font-size:10px;color:var(--muted);margin-top:3px">Saved: ${new Date(r.savedAt).toLocaleString()}</div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center">
+        ${_srChecklistBtn('live', r.id)}
         <button class="btn-ghost" style="font-size:11px;padding:5px 12px;border-color:var(--azure);color:var(--azure)" onclick="openEditRecord('${escJs(r.id)}')"> Edit</button>
         <button class="btn-danger" style="font-size:11px;padding:5px 10px" onclick="deleteRecord('${escJs(r.id)}')"> Delete</button>
       </div>
@@ -24338,6 +24370,120 @@ async function saveSupplyRecord(sno) {
 
 
 
+/* ─── Checklist for Bunker Supply (one per supply) ───
+   From a saved record (this month or an archived month): tick YES / NO for each of the
+   ten documents, then download it as a PDF (A4 portrait) or print it (the printer
+   dialog opens after the preview). The sheet: the ten documents, the vessel, its BDN
+   number(s) and barge, "Prepared by". Ticks and the name are kept on this device. */
+const _BC_DOCS = ['STATEMENT OF FACT', 'MASTER DECLARATION FOR NEXT PORT OF CALL', 'ULLAGE REPORT (BEFORE)', 'ULLAGE REPORT (AFTER)',
+  'BUNKER DELIVERY NOTE', 'TANK MEASUREMENT FORM', 'BUNKER FEED BACK', 'POST-BUNKERING  CHECKLIST', 'PRE-BUNKERING SAFETY CHECKLIST', 'PRE -BUNKERING  CHECKLIST'];
+let _bcCur = null; // { rec, ticks: ['yes'|'no'|''] }
+function _bcStore(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; }
+function _bcRecord(src, id) {
+  if (src === 'live') return (_savedSupplies || []).find(function(r) { return r.id === id; }) || null;
+  const p = String(src).split('|'), a = _archives && _archives[p[0]] && _archives[p[0]][p[1]];
+  return _isLiveArchive(a) ? a.records.find(function(r) { return r.id === id; }) || null : null;
+}
+function _bcBdn(r) { return [r.bdnV, r.bdnM].map(function(x) { return String(x || '').trim(); }).filter(Boolean).join(' & '); }
+function openBunkerChecklist(src, id) {
+  const r = _bcRecord(src, id);
+  if (!r) { alert('That record is no longer there.'); return; }
+  let ticks = null;
+  try { ticks = JSON.parse(_bcStore('flow_bc_ticks_' + r.id) || 'null'); } catch (e) {}
+  _bcCur = { rec: r, ticks: Array.isArray(ticks) && ticks.length === _BC_DOCS.length ? ticks : _BC_DOCS.map(function() { return ''; }) };
+  let m = document.getElementById('bc-modal');
+  if (!m) { m = document.createElement('div'); m.id = 'bc-modal'; m.className = 'bc-modal'; document.body.appendChild(m); m.addEventListener('click', function(e) { if (e.target === m) closeBunkerChecklist(); }); }
+  const vessel = r.vessel || r.name || '';
+  m.innerHTML = '<div class="bc-box" role="dialog" aria-label="Checklist for Bunker Supply">'
+    + '<div class="bc-head"><div><div class="bc-title">Checklist for Bunker Supply</div><div class="bc-sub">' + esc(vessel) + ' · BDN ' + esc(_bcBdn(r) || '—') + ' · ' + esc(r.barge || r.bargeLabel || '—') + '</div></div>'
+    + '<button class="bc-x" onclick="closeBunkerChecklist()" aria-label="Close">✕</button></div>'
+    + '<div class="bc-body"><table class="bc-ticks"><thead><tr><th></th><th>Document</th><th>YES</th><th>NO</th></tr></thead><tbody>'
+    + _BC_DOCS.map(function(d, i) {
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(d) + '</td>'
+        + ['yes', 'no'].map(function(v) { return '<td><input type="radio" name="bc-' + i + '" value="' + v + '" aria-label="' + esc(d) + ' ' + v.toUpperCase() + '"' + (_bcCur.ticks[i] === v ? ' checked' : '') + ' onchange="_bcTick(' + i + ',\'' + v + '\')"></td>'; }).join('') + '</tr>';
+    }).join('')
+    + '</tbody></table>'
+    + '<div class="bc-row"><button class="btn btn-secondary btn-sm" onclick="_bcAll(\'yes\')">All YES</button><button class="btn btn-secondary btn-sm" onclick="_bcAll(\'\')">Clear</button>'
+    + '<label class="bc-prep">Prepared by <input type="text" id="bc-prepared" maxlength="40" value="' + esc(_bcStore('flow_bc_prepared') || '') + '" placeholder="Your name" oninput="_bcPrepared(this.value)"></label></div>'
+    + '<div class="bc-preview-wrap"><div id="bc-preview"></div></div></div>'
+    + '<div class="bc-foot"><button class="btn btn-secondary btn-sm" onclick="closeBunkerChecklist()">Close</button>'
+    + '<button class="btn btn-secondary btn-sm" id="bc-print-btn" onclick="printBunkerChecklist()">🖨 Print</button>'
+    + '<button class="btn btn-primary btn-sm" id="bc-pdf-btn" onclick="downloadBunkerChecklistPDF(this)">⬇ Download PDF</button></div></div>';
+  m.style.display = 'flex';
+  _bcRenderPreview();
+}
+function closeBunkerChecklist() { const m = document.getElementById('bc-modal'); if (m) m.style.display = 'none'; _bcCur = null; }
+function _bcTick(i, v) { if (!_bcCur) return; _bcCur.ticks[i] = v; _bcStore('flow_bc_ticks_' + _bcCur.rec.id, JSON.stringify(_bcCur.ticks)); _bcRenderPreview(); }
+function _bcAll(v) {
+  if (!_bcCur) return;
+  _bcCur.ticks = _BC_DOCS.map(function() { return v; });
+  document.querySelectorAll('#bc-modal .bc-ticks input[type=radio]').forEach(function(x) { x.checked = !!v && x.value === v; });
+  _bcStore('flow_bc_ticks_' + _bcCur.rec.id, JSON.stringify(_bcCur.ticks)); _bcRenderPreview();
+}
+function _bcPrepared(v) { _bcStore('flow_bc_prepared', String(v || '').trim()); _bcRenderPreview(); }
+// The sheet itself: A4 portrait, laid out like the paper form.
+function _bcSheetHTML(r, ticks, prepared) {
+  const vessel = (r.vessel || r.name || '').toUpperCase(), bdn = _bcBdn(r), barge = r.barge || r.bargeLabel || '';
+  const tick = function(on) { return on ? '<span class="bcs-tick">✔</span>' : ''; };
+  return '<div class="bcs-page">'
+    + '<div class="bcs-title">CHECKLIST FOR BUNKER SUPPLY:</div>'
+    + '<table class="bcs-tbl"><colgroup><col style="width:8.5%"><col style="width:52%"><col style="width:13%"><col style="width:26.5%"></colgroup>'
+    + '<tr class="bcs-hd"><td></td><td></td><td class="c">YES</td><td class="c">NO</td></tr>'
+    + _BC_DOCS.map(function(d, i) { return '<tr><td class="c n">' + (i + 1) + '</td><td>' + esc(d) + '</td><td class="c">' + tick(ticks[i] === 'yes') + '</td><td class="c">' + tick(ticks[i] === 'no') + '</td></tr>'; }).join('')
+    + '<tr class="bcs-info"><td></td><td>VESSEL NAME :</td><td colspan="2" class="v">' + esc(vessel) + '</td></tr>'
+    + '<tr class="bcs-info"><td></td><td>BDN NO :</td><td colspan="2" class="v">' + esc(bdn) + '</td></tr>'
+    + '<tr class="bcs-info"><td></td><td>BARGE NAME</td><td colspan="2" class="v">' + esc(barge) + '</td></tr>'
+    + '</table>'
+    + '<div class="bcs-prep">Prepared by : ' + esc(String(prepared || '').toUpperCase()) + '</div>'
+    + '</div>';
+}
+const _BC_CSS = '.bcs-page{width:794px;height:1123px;box-sizing:border-box;padding:110px 70px 60px;background:#fff;color:#000;font-family:"Comic Sans MS","Comic Neue","Chalkboard SE",cursive,sans-serif}'
+  + '.bcs-title{font-size:23px;font-weight:700;text-decoration:underline;margin:0 0 26px 10px;letter-spacing:.01em}'
+  + '.bcs-tbl{width:100%;border-collapse:collapse;border:2.5px solid #000;font-size:13px;table-layout:fixed}'
+  + '.bcs-tbl td{border:1px solid #000;padding:5px 6px;vertical-align:bottom;height:26px;line-height:1.35}'
+  + '.bcs-tbl td.c{text-align:center}.bcs-tbl tr.bcs-hd td{font-size:12px;font-family:Calibri,Carlito,Arial,sans-serif;height:22px}'
+  + '.bcs-tbl tr.bcs-info td{height:28px}.bcs-tbl td.v{font-family:Calibri,Carlito,Arial,sans-serif;font-weight:700;color:#1F3864;font-size:15px}'
+  + '.bcs-tick{font-family:"Segoe UI Symbol","DejaVu Sans",Arial,sans-serif;font-size:17px;font-weight:700}'
+  + '.bcs-prep{margin-top:70px;font-family:Calibri,Carlito,Arial,sans-serif;font-weight:700;font-size:15px}';
+function _bcRenderPreview() {
+  const el = document.getElementById('bc-preview'); if (!el || !_bcCur) return;
+  el.innerHTML = '<style>' + _BC_CSS + '</style>' + _bcSheetHTML(_bcCur.rec, _bcCur.ticks, _bcStore('flow_bc_prepared') || '');
+}
+function _bcFileName(r) { return 'Bunker_Checklist_' + String(r.vessel || r.name || 'vessel').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') + '.pdf'; }
+async function downloadBunkerChecklistPDF(btnEl) {
+  if (!_bcCur) return;
+  const r = _bcCur.rec, orig = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = 'Preparing…'; }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-99999px;top:0;width:794px;background:#fff';
+  box.innerHTML = '<style>' + _BC_CSS + '</style>' + _bcSheetHTML(r, _bcCur.ticks, _bcStore('flow_bc_prepared') || '');
+  document.body.appendChild(box);
+  try {
+    const html2canvasFn = await _loadHtml2Canvas(), jsPDF = await _loadJsPDF();
+    const canvas = await html2canvasFn(box.querySelector('.bcs-page'), { backgroundColor: '#ffffff', scale: 2.5, useCORS: true, logging: false, width: 794, height: 1123 });
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight());
+    await _flowSaveOrShareBlob(pdf.output('blob'), _bcFileName(r));
+  } catch (e) {
+    alert('Could not generate the PDF: ' + e.message);
+  } finally {
+    box.remove();
+    if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = orig; }
+  }
+}
+// Print: the sheet alone, on A4 portrait, then the printer dialog.
+function printBunkerChecklist() {
+  if (!_bcCur) return;
+  const c = document.getElementById('print-only-container'); if (!c) return;
+  c.innerHTML = '<style>' + _BC_CSS + '</style>' + _bcSheetHTML(_bcCur.rec, _bcCur.ticks, _bcStore('flow_bc_prepared') || '');
+  let pg = document.getElementById('bc-print-page');
+  if (!pg) { pg = document.createElement('style'); pg.id = 'bc-print-page'; document.head.appendChild(pg); }
+  pg.textContent = '@media print{@page{size:A4 portrait;margin:0}#print-only-container .bcs-page{width:210mm;height:296mm;padding:29mm 18mm 16mm}}';
+  c.style.display = 'block';
+  const done = function() { c.style.display = 'none'; c.innerHTML = ''; pg.textContent = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(function() { try { window.print(); } catch (e) {} setTimeout(function() { if (c.style.display !== 'none' && !window.matchMedia('print').matches) done(); }, 1500); }, 80);
+}
 /* ─── DOWNLOAD ANALYTICS REPORT ─── */
 // Lazy-loads the datalabels plugin (draws exact numbers directly on each
 // bar/point) — only needed for the high-quality Analytics export, not the
@@ -29085,6 +29231,25 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 /* Loading onto a third-party barge */
 .ld-3p{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:4px;border:1px dashed var(--muted,#8a9bac);color:var(--sub,#55667a);font-size:9.5px;font-weight:700;letter-spacing:.03em;font-family:'DM Mono',monospace;vertical-align:middle;white-space:nowrap}
 .cal-ticket-loading .ld-3p{border-color:rgba(255,255,255,.75);color:#fff;font-size:7.5px;padding:0 4px}
+/* Checklist for Bunker Supply (Saved Records) */
+.bc-modal{position:fixed;inset:0;z-index:9998;background:var(--overlay,rgba(9,16,28,.52));display:none;align-items:center;justify-content:center;padding:16px}
+.bc-box{background:var(--surface);border-radius:14px;box-shadow:var(--sh-xl);width:min(1020px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.bc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)}
+.bc-title{font-size:16px;font-weight:700;color:var(--ink)}.bc-sub{font-size:12px;color:var(--sub);margin-top:3px}
+.bc-x{background:var(--surface2);border:none;border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--ink);font-weight:700}
+.bc-body{padding:14px 20px;overflow:auto;display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,1fr);gap:16px;align-items:start}
+.bc-ticks{width:100%;border-collapse:collapse;font-size:12px}
+.bc-ticks th{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub);text-align:left;padding:4px 6px;border-bottom:1px solid var(--border)}
+.bc-ticks td{padding:5px 6px;border-bottom:1px solid var(--border2)}.bc-ticks td:nth-child(n+3),.bc-ticks th:nth-child(n+3){text-align:center;width:46px}
+.bc-ticks input{width:16px;height:16px;accent-color:var(--azure);cursor:pointer}
+.bc-row{grid-column:1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bc-prep{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:var(--sub);margin-left:auto}.bc-prep input{width:150px}
+.bc-preview-wrap{grid-column:2;grid-row:1 / span 2;border:1px solid var(--border);border-radius:8px;background:#fff;overflow:hidden;height:min(560px,62vh)}
+#bc-preview{transform:scale(.5);transform-origin:0 0;width:794px}
+.bc-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--border)}
+@media (max-width:760px){.bc-body{grid-template-columns:1fr}.bc-preview-wrap{grid-column:1;grid-row:auto;height:300px}#bc-preview{transform:scale(.38)}}
+.sr-month-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}.sr-month-row select{width:auto;min-width:200px}
+.sr-archived-note{font-size:11.5px;color:var(--sub);background:var(--azure-lt,#eaf3fd);border:1px solid var(--azure-bd,#9cc3ee);border-radius:6px;padding:4px 10px}
 </style>
 
 <script>

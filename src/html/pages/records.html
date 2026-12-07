@@ -16,6 +16,7 @@
     </div>
   </div>
   <div id="saved-records-panel" style="background:var(--surface);box-shadow:var(--sh-in-xs);border-radius:var(--radius);padding:1.25rem 1.5rem;box-shadow:var(--sh-sm)">
+    <div class="sr-month-row"><label for="sr-month" style="font-size:12px;font-weight:700;color:var(--sub)">Month</label><select id="sr-month" onchange="renderSavedRecords()"></select><span id="sr-archived-note" class="sr-archived-note" hidden>Archived month — view only (it is in that month's Monthly Report)</span></div>
     <div id="saved-records-list"></div>
   </div>
 </div>
