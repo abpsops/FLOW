@@ -34,13 +34,14 @@ const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + nam
   const xss = await ev(() => ({
     fired: window.__xss || 0,
     imgs: [...document.querySelectorAll('img')].filter(i => i.getAttribute('src') === 'x').length,
-    editOnclick: document.querySelector('#saved-records-list .btn-ghost').getAttribute('onclick'),
+    editOnclick: document.querySelector('#saved-records-list button[onclick^="openEditRecord"]').getAttribute('onclick'),
     calTitleOk: !!document.querySelector('.cal-ticket-loading') && document.querySelector('.cal-ticket-loading').getAttribute('title').includes('"><img'),
   }));
   ok('XSS: no injected <img> anywhere / nothing fired', xss.fired === 0 && xss.imgs === 0, xss);
   ok('XSS: loading notes stay inside title attribute', xss.calTitleOk, xss);
-  await ev(() => document.querySelector('#saved-records-list .btn-ghost').click());
+  await ev(() => document.querySelector('#saved-records-list button[onclick^="openEditRecord"]').click());
   ok('XSS: Edit button with quote in id still opens record', await ev(() => _editingRecordId === "a'b\"c"));
+  ok('XSS: Checklist button with quote in id opens that record\'s checklist', await ev(() => { document.querySelector('#saved-records-list .sr-bc-btn').click(); const ok = !!(_bcCur && _bcCur.rec.id === "a'b\"c") && window.__xss === undefined; closeBunkerChecklist(); return ok; }));
   await ev(() => { closeEditRecord(); const m = document.getElementById('_archiveModal'); if (m) m.remove(); document.getElementById('__pdfprobe').remove(); });
 
   // ── 2/3. archive with port filter + re-archive merge ──

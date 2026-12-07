@@ -71,8 +71,38 @@ function _refreshReportViews() {
   if (_currentPage === 'reports' && typeof refreshReports === 'function') { try { refreshReports(); } catch (e) {} }
   if (_currentPage === 'dashboard' && typeof refreshDashboard === 'function') { try { refreshDashboard(); } catch (e) {} }
 }
+// The Month list of Saved Records: this month's (live) records, then each archived month,
+// newest first. An archived month is view only: the Checklist for Bunker Supply, no Edit / Delete.
+function _srMonths() {
+  const list = typeof _liveArchiveEntries === 'function' ? _liveArchiveEntries() : [];
+  list.sort((a, b) => (Number(b.yr) - Number(a.yr)) || (MO.indexOf(b.mon) - MO.indexOf(a.mon)));
+  return [{ key: 'live', label: 'This month (current records)' }].concat(list.map(e => ({ key: e.yr + '|' + e.mon, label: e.mon + ' ' + e.yr + ' — archived (' + e.arch.records.length + ')' })));
+}
+function _srChecklistBtn(src, id) {
+  return `<button class="btn-ghost sr-bc-btn" style="font-size:11px;padding:5px 12px" onclick="openBunkerChecklist('${escJs(src)}','${escJs(id)}')" title="Checklist for Bunker Supply — tick the documents, download as PDF or print">📋 Checklist</button>`;
+}
 function renderSavedRecords() {
   const el = document.getElementById('saved-records-list'); if (!el) return;
+  const sel = document.getElementById('sr-month'), months = _srMonths();
+  let key = sel && sel.value ? sel.value : 'live';
+  if (!months.some(m => m.key === key)) key = 'live';
+  if (sel) { sel.innerHTML = months.map(m => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join(''); sel.value = key; }
+  const note = document.getElementById('sr-archived-note'); if (note) note.hidden = key === 'live';
+  if (key !== 'live') {
+    const p = key.split('|'), arch = _archives[p[0]][p[1]], srMapA = _bargeColorMap();
+    const recs = (arch.records || []).slice().sort((a, b) => new Date(a.supplyDate) - new Date(b.supplyDate));
+    el.innerHTML = recs.length ? recs.map(r => `
+    <div class="saved-record-row sr-archived${r.sts ? ' is-sts' : ''}">
+      <div class="saved-record-info">
+        <div class="saved-record-vessel">${esc(r.vessel || r.name || '—')}${_stsTag(r)}</div>
+        <div class="saved-record-meta">${esc(r.dateStr || '')} &nbsp;|&nbsp; ${_bargeDot(r.barge, srMapA)}${esc(r.barge || r.bargeLabel || '—')} &nbsp;|&nbsp;
+          VLSFO: <strong>${_srQtyTxt(r, 'v')}</strong> &nbsp;|&nbsp; MGO: <strong>${_srQtyTxt(r, 'm')}</strong>${r.agent ? ` &nbsp;|&nbsp; Agent: ${esc(r.agent)}` : ''}</div>
+        ${(r.bdnV || r.bdnM) ? `<div class="saved-record-bdn" style="font-size:11px;color:var(--sub);margin-top:3px">BDN No.: ${[r.bdnV ? 'VLSFO <strong>' + esc(r.bdnV) + '</strong>' : '', r.bdnM ? 'LSMGO <strong>' + esc(r.bdnM) + '</strong>' : ''].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;align-items:center">${_srChecklistBtn(key, r.id)}</div>
+    </div>`).join('') : '<div style="font-size:13px;color:var(--muted);padding:12px 0;text-align:center">No records in this archived month.</div>';
+    return;
+  }
   if (!_savedSupplies.length) {
     el.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:12px 0;text-align:center">No saved records yet. Click "Save ✓" in the checklist to save supply records.</div>';
     return;
@@ -98,6 +128,7 @@ function renderSavedRecords() {
         <div style="font-size:10px;color:var(--muted);margin-top:3px">Saved: ${new Date(r.savedAt).toLocaleString()}</div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0;align-items:center">
+        ${_srChecklistBtn('live', r.id)}
         <button class="btn-ghost" style="font-size:11px;padding:5px 12px;border-color:var(--azure);color:var(--azure)" onclick="openEditRecord('${escJs(r.id)}')"> Edit</button>
         <button class="btn-danger" style="font-size:11px;padding:5px 10px" onclick="deleteRecord('${escJs(r.id)}')"> Delete</button>
       </div>
