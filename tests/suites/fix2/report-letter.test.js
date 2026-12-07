@@ -79,7 +79,8 @@ const seed = () => { const s = U.seedPayload({ vessels: [] }); s.state.barges = 
   const pf = await pdf('FUJ'), pk = await pdf('KFK');
   check('L4 FUJ PDF: the Harbour Master top, Total in orange, the signature; no FLOW title or footer',
     /Date : \d\d(ST|ND|RD|TH) [A-Z]+ \d{4}/.test(pf.letter) && /To,\s+The\s+Harbour Master\s+Port of Fujairah/.test(pf.letter) && /BUNKER SUPPLY AT\s+FUJAIRAH OFFSHORE ANCHORAGE/.test(pf.letter) && /[A-Z]+ YEAR \d{4}/.test(pf.letter)
-      && /^Total 697\.5 MT 120 MT$/.test(pf.rows[pf.rows.length - 1]) && pf.totBg === 'rgb(248, 203, 173)' && /Signature :\s+Name :\s+ALTAF\s+SIDDIQUI\s+Title\s+:\s+OPERATION MANAGER/.test(pf.sign) && !pf.flow, pf);
+      && /^Total 697\.5 MT 120 MT$/.test(pf.rows[pf.rows.length - 1]) && / Fujairah Anchorage$/.test(pf.rows[0]) && !/FUJ A/.test(pf.rows[0]) && pf.totBg === 'rgb(248, 203, 173)' && /Signature :\s+Name :\s+ALTAF\s+SIDDIQUI\s+Title\s+:\s+OPERATION MANAGER/.test(pf.sign) && !pf.flow, pf);
+  check('L4 the Port column has the anchorage name only (KFK B → Khor Fakkan Berth)', / Khor Fakkan Berth$/.test(pk.rows[0]) && !/KFK B/.test(pk.rows[0]), pk.rows);
   check('L4 KFK PDF: the monthly bunkering report top', /MONTHLY BUNKERING REPORT OF MT FNSA 10 & MT FNSA 11\s+Please find below the Bunkering Report of our Barges – MT FNSA 10 & FNSA 11 for the Month of [A-Z]{3} \d{4}: -/.test(pk.letter) && /ALTAF/.test(pk.sign) && !pk.flow, pk);
   const misc = await A.page.evaluate(() => ({
     ord: [2, 1, 3, 11, 12, 13, 21, 22, 23, 31].map(n => _rptOrdinalDate(new Date(2026, 9, n))),
@@ -99,7 +100,7 @@ const seed = () => { const s = U.seedPayload({ vessels: [] }); s.state.barges = 
     let got = null; const o = _flowSaveOrShareBlob; _flowSaveOrShareBlob = async (bl, n) => { got = { bl, n }; return true; };
     try { await downloadMonthlyReportPDF(null); } finally { _flowSaveOrShareBlob = o; }
     const u = new Uint8Array(await got.bl.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-    return { name: got.n, b64: btoa(s), logo: _GPS_LETTERHEAD.logo.src.length > 20000 && _GPS_LETTERHEAD.footer.src.length > 60000 };
+    return { name: got.n, b64: btoa(s), logo: _GPS_LETTERHEAD.logo.src.length > 20000 && _GPS_LETTERHEAD.footer.left.src.length > 20000 && _GPS_LETTERHEAD.footer.right.src.length > 20000 && _GPS_LETTERHEAD.footer.logo.src.length > 2000 };
   });
   const pdfTxt = Buffer.from(pdfB64.b64, 'base64').toString('latin1');
   const pages = (pdfTxt.match(/\/Type \/Page\b(?!s)/g) || []).length;
@@ -111,7 +112,7 @@ const seed = () => { const s = U.seedPayload({ vessels: [] }); s.state.barges = 
     const L = _rptLetter({ mode: 'month', mon: 10, yr: 2026 }, 'FUJ', []);
     const pagesOf = n => _flowLetterheadPagesHTML({ rows: mk(n), totV: n * 100, totM: 0, letter: L, sign: _RPT_SIGN }).map(h => {
       const b = document.createElement('div'); b.innerHTML = h;
-      return { rows: b.querySelectorAll('tbody tr:not(.tot)').length, first: b.querySelector('tbody tr td') ? b.querySelector('tbody tr td').textContent : '', logo: !!b.querySelector('img[src="' + _GPS_LETTERHEAD.logo.src + '"]'), footer: !!b.querySelector('img.rpt-footer'), letter: !!b.querySelector('.rpt-letter'), total: !!b.querySelector('tr.tot'), sign: !!b.querySelector('.rpt-sign'), head: !!b.querySelector('thead') };
+      return { rows: b.querySelectorAll('tbody tr:not(.tot)').length, first: b.querySelector('tbody tr td') ? b.querySelector('tbody tr td').textContent : '', logo: !!b.querySelector('img[src="' + _GPS_LETTERHEAD.logo.src + '"]'), footer: !!b.querySelector('.rpt-footer'), letter: !!b.querySelector('.rpt-letter'), total: !!b.querySelector('tr.tot'), sign: !!b.querySelector('.rpt-sign'), head: !!b.querySelector('thead') };
     });
     return { chunks: [1, 29, 30, 31, 52, 53, 75].map(n => _lhChunks(n).join('+')), p30: pagesOf(30), p36: pagesOf(36), p75: pagesOf(75) };
   });
@@ -134,14 +135,15 @@ const seed = () => { const s = U.seedPayload({ vessels: [] }); s.state.barges = 
       const pg = box.querySelector('.lhp'); pg.style.height = 'auto';
       const R = el => el.getBoundingClientRect(), logo = R(box.querySelector('.rpt-logo')), table = R(box.querySelector('table'));
       const firstText = [...box.querySelectorAll('.rpt-letter div')].filter(d => /To,|MONTHLY BUNKERING/.test(d.textContent) && !d.querySelector('div')).map(R)[0];
-      const sign = box.querySelector('.rpt-sign > div'), foot = R(box.querySelector('.rpt-footer'));
-      out[port] = { height: R(pg).height, logoLeft: Math.round(logo.left - R(pg).left), letterBelowLogo: firstText && firstText.top >= logo.bottom - 1, tableBelow: table.top >= logo.bottom, signRoom: R(sign).height, footH: foot.height };
+      const sign = box.querySelector('.rpt-sign > div'), foot = R(box.querySelector('.rpt-footer')), fimgs = [...box.querySelectorAll('.rpt-footer img')].map(R);
+      out[port] = { height: R(pg).height, logoLeft: Math.round(logo.left - R(pg).left), letterBelowLogo: firstText && firstText.top >= logo.bottom - 1, tableBelow: table.top >= logo.bottom, signRoom: R(sign).height, footH: foot.height, footW: foot.width, footLeft: Math.round(fimgs[0].left - R(pg).left), footRight: Math.round(R(pg).right - fimgs[2].right), footImgs: fimgs.length, sameH: fimgs.every(r => Math.abs(r.height - foot.height) < 1) };
       box.remove();
     }
     return out;
   });
   check('L8 one page holds 30 rows with the letter, Total, signature and footer (FUJ and KFK)', fit.FUJ.height <= 794 && fit.KFK.height <= 794, fit);
-  check('L8 the logo alone at the top left; "To, / The Harbour Master" (KFK: the title) under it; room to sign; a smaller footer', ['FUJ', 'KFK'].every(k => fit[k].logoLeft === 24 && fit[k].letterBelowLogo && fit[k].tableBelow && fit[k].signRoom >= 36 && fit[k].footH <= 90), fit);
+  check('L8 the logo alone at the top left; "To, / The Harbour Master" (KFK: the title) under it; room to sign; a smaller footer', ['FUJ', 'KFK'].every(k => fit[k].logoLeft === 24 && fit[k].letterBelowLogo && fit[k].tableBelow && fit[k].signRoom >= 36 && fit[k].footH <= 70), fit);
+  check('L9 the footer band fills the page width (English block at the left edge, Arabic block at the right edge, the round logo between), thin, nothing stretched', ['FUJ', 'KFK'].every(k => fit[k].footImgs === 3 && fit[k].footLeft === 24 && fit[k].footRight === 24 && fit[k].footW >= 1070 && fit[k].sameH), fit);
   const errsB = U.realErrors(B);
   await B.ctx.close();
   const errs = U.realErrors(A).concat(errsB);

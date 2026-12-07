@@ -353,6 +353,16 @@ function _rptBdnDate(r, g) {
   if (ymd) return { text: _dealDateStr(ymd), star: false };
   return r.supplyDay ? { text: _dealDateStr(r.supplyDay), star: false } : { text: '—', star: false };
 }
+// The Port column of the Monthly Report PDF: the anchorage's name only ("Fujairah Anchorage",
+// not "FUJ A — Fujairah Anchorage").
+function _rptPortName(area, code) {
+  const norm = s => String(s || '').trim().replace(/[\s_-]+/g, ' ').toUpperCase();
+  const o = AREA_OPTIONS.find(x => x.value === code) || AREA_OPTIONS.find(x => [x.value, x.label, x.short].some(v => norm(v) === norm(area)))
+    || AREA_OPTIONS.find(x => norm(area).startsWith(norm(x.short) + ' ') || norm(area) === norm(x.short));
+  if (o) return o.label.split(' — ').slice(1).join(' — ') || o.label;
+  const t = String(area || code || '').trim();
+  return t.indexOf(' — ') !== -1 ? t.split(' — ').slice(1).join(' — ') : t;
+}
 // The supply day (YYYY-MM-DD, no time) of a report record: from its supply date, or — for an
 // older archived row that kept only the shown date — from that date.
 function _rptSupplyDay(r) {
@@ -543,7 +553,7 @@ async function downloadMonthlyReportPDF(btnEl) {
   }
   if (_reportPort !== 'ALL') { rangeLabel += `_${_reportPort}`; badge += ` · ${_reportPort}`; }
   if (!rows.length){alert('No supplies in selected period.');return;}
-  const pdfRows = rows.map(r => ({ vessel:r.name, dateStr:r.dateStr, v:r.vQ||0, m:r.mQ||0, bdnV:r.bdnV||'', bdnM:r.bdnM||'', bdnDateV:_rptBdnDate(r, 'v'), bdnDateM:_rptBdnDate(r, 'm'), barge:r.bargeLabel, port:r.area||r.areaCode }));
+  const pdfRows = rows.map(r => ({ vessel:r.name, dateStr:r.dateStr, v:r.vQ||0, m:r.mQ||0, bdnV:r.bdnV||'', bdnM:r.bdnM||'', bdnDateV:_rptBdnDate(r, 'v'), bdnDateM:_rptBdnDate(r, 'm'), barge:r.bargeLabel, port:_rptPortName(r.area, r.areaCode) }));
   const totV = rows.reduce((a,r)=>a+(r.vQ||0),0), totM = rows.reduce((a,r)=>a+(r.mQ||0),0);
   const letter = _rptLetter(period, _reportPort, rows);
   const html = _flowReportPDFHTML({
