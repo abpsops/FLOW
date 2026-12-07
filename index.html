@@ -23820,39 +23820,41 @@ function _flowLetterheadPagesHTML(d) {
   const L = d.letter || {}, G = _GPS_LETTERHEAD, rows = d.rows || [];
   const anyStar = rows.some(function(r) { return (r.bdnDateV && r.bdnDateV.star) || (r.bdnDateM && r.bdnDateM.star); });
   const serif = "font-family:'Times New Roman',Times,serif;";
+  // sizes: 30 rows + the letter top + Total + signature + footer fit one landscape page (794 px)
   const css = '<style>'
-    + '.lhp{width:1123px;height:794px;box-sizing:border-box;padding:16px 24px 8px;background:#fff;color:#0F1E30;font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}'
-    + '.lhp table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.5px}'
-    + '.lhp th{background:#0F1E30;color:#fff;height:17px;padding:0 6px;text-align:left;font-size:7.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}'
+    + '.lhp{width:1123px;height:794px;box-sizing:border-box;padding:12px 24px 6px;background:#fff;color:#0F1E30;font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}'
+    + '.lhp table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5px}'
+    + '.lhp th{background:#0F1E30;color:#fff;height:18px;line-height:14px;padding:0 6px;text-align:left;font-size:8.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}'
     + '.lhp th.v,.lhp th.m{text-align:right}'
-    + '.lhp td{height:13px;padding:0 6px;border-bottom:.5px solid #E2E8F0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.lhp td{height:15px;line-height:14px;padding:0 6px;border-bottom:.5px solid #E2E8F0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
     + '.lhp tr:nth-child(even) td{background:#F8FAFC}'
     + '.lhp td.v{text-align:right;color:#1D4ED8;font-weight:600;background:#EFF5FF}.lhp td.m{text-align:right;color:#C2570A;font-weight:600;background:#FFF6EC}'
     + '.lhp tr:nth-child(even) td.v{background:#E6EFFD}.lhp tr:nth-child(even) td.m{background:#FDEEDD}'
-    + '.lhp tr.tot td{height:15px;background:#F8CBAD;color:#000;font-weight:700;border-top:1px solid #000;border-bottom:1px solid #000}.lhp tr.tot td.v,.lhp tr.tot td.m{background:#F4B183;color:#000}'
+    + '.lhp tr.tot td{height:17px;background:#F8CBAD;color:#000;font-weight:700;border-top:1px solid #000;border-bottom:1px solid #000}.lhp tr.tot td.v,.lhp tr.tot td.m{background:#F4B183;color:#000}'
     + '</style>';
-  const cols = '<colgroup><col style="width:4%"><col style="width:19%"><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:9%"><col style="width:10%"><col style="width:10%"></colgroup>';
+  const cols = '<colgroup><col style="width:4%"><col style="width:19%"><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:11%"></colgroup>';
   const head = '<thead><tr><th>S.No.</th><th>Vessel</th><th class="v">VLSFO (MT)</th><th>BDN (VLSFO)</th><th>BDN date</th><th class="m">MGO (MT)</th><th>BDN (LSMGO)</th><th>BDN date</th><th>Barge</th><th>Port</th></tr></thead>';
   const dt = function(x) { return esc((x && x.text) || ''); };
   const row = function(r, i) {
     return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.vessel) + '</td><td class="v">' + (r.v > 0 ? fmtMT(r.v) : '—') + '</td><td>' + esc(r.bdnV || '—') + '</td><td>' + dt(r.bdnDateV) + '</td>'
       + '<td class="m">' + (r.m > 0 ? fmtMT(r.m) : '—') + '</td><td>' + esc(r.bdnM || '—') + '</td><td>' + dt(r.bdnDateM) + '</td><td>' + esc(r.barge || '—') + '</td><td>' + esc(r.port || '—') + '</td></tr>';
   };
-  const logo = '<img src="' + G.logo.src + '" style="height:66px;width:auto;display:block;flex-shrink:0">';
+  // the logo alone at the top left; the letter goes under it
+  const logo = '<img class="rpt-logo" src="' + G.logo.src + '" style="height:64px;width:auto;display:block">';
   const top = L.kind === 'hm'
-    ? '<div class="rpt-letter hm" style="font-size:10px;font-weight:700;color:#000">'
-      + '<div style="display:flex;align-items:flex-start;gap:22px">' + logo
-      + '<div style="padding-top:20px;line-height:1.45">' + (L.to || []).map(function(t) { return '<div>' + esc(t) + '</div>'; }).join('') + '</div>'
-      + '<div style="margin-left:auto;padding-top:4px">' + esc(L.date || '') + '</div></div>'
-      + '<div style="' + serif + 'text-align:center;font-size:12px;margin-top:2px">' + esc(L.title || '') + '</div>'
-      + '<div style="' + serif + 'text-align:center;font-size:12px;margin:1px 0 6px">' + esc(L.period || '') + '</div></div>'
-    : '<div class="rpt-letter kfk" style="display:flex;align-items:center;gap:22px;margin-bottom:6px">' + logo
-      + '<div style="flex:1;text-align:center;margin-right:88px">'
-      + '<div style="font-family:Cambria,Georgia,serif;font-size:17px;color:#1F3864;padding:5px 0;border-top:1px solid #7F7F7F;border-bottom:1px solid #7F7F7F">' + esc(L.titleLead || '') + '<b>' + esc(L.titleBarges || '') + '</b></div>'
-      + '<div style="font-size:10px;font-weight:700;color:#000;margin-top:7px">' + esc(L.intro || '') + '</div></div></div>';
-  const sign = d.sign ? '<div class="rpt-sign" style="margin-top:8px;font-size:9.5px;font-weight:700;color:#000;line-height:1.3">'
-    + '<div>Signature :</div><div>Name : &nbsp;' + esc(d.sign.name) + '</div><div>Title &nbsp; : &nbsp;' + esc(d.sign.title) + '</div></div>' : '';
-  const footer = '<img class="rpt-footer" src="' + G.footer.src + '" style="width:100%;height:auto;display:block;margin-top:auto">';
+    ? '<div class="rpt-letter hm" style="font-size:10.5px;font-weight:700;color:#000">'
+      + '<div style="display:flex;align-items:flex-start;justify-content:space-between">' + logo + '<div style="padding-top:4px">' + esc(L.date || '') + '</div></div>'
+      + '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:end;margin:5px 0 6px">'
+      + '<div style="line-height:15px">' + (L.to || []).map(function(t) { return '<div>' + esc(t) + '</div>'; }).join('') + '</div>'
+      + '<div style="' + serif + 'text-align:center;font-size:13px;line-height:17px"><div>' + esc(L.title || '') + '</div><div>' + esc(L.period || '') + '</div></div><div></div></div></div>'
+    : '<div class="rpt-letter kfk" style="margin-bottom:6px">' + logo
+      + '<div style="text-align:center;margin-top:4px">'
+      + '<div style="font-family:Cambria,Georgia,serif;font-size:18px;line-height:22px;color:#1F3864;padding:3px 0;border-top:1px solid #7F7F7F;border-bottom:1px solid #7F7F7F">' + esc(L.titleLead || '') + '<b>' + esc(L.titleBarges || '') + '</b></div>'
+      + '<div style="font-size:11px;font-weight:700;color:#000;margin-top:6px">' + esc(L.intro || '') + '</div></div></div>';
+  // room to sign between "Signature :" and the name
+  const sign = d.sign ? '<div class="rpt-sign" style="margin-top:6px;font-size:10.5px;font-weight:700;color:#000;line-height:14px">'
+    + '<div style="height:40px">Signature :</div><div>Name : &nbsp;' + esc(d.sign.name) + '</div><div>Title &nbsp; : &nbsp;' + esc(d.sign.title) + '</div></div>' : '';
+  const footer = '<img class="rpt-footer" src="' + G.footer.src + '" style="height:84px;width:auto;display:block;margin:auto auto 0">';
   const chunks = _lhChunks(rows.length);
   let at = 0;
   return chunks.map(function(n, p) {
@@ -24672,13 +24674,14 @@ function getMonthlyRows(mon, yr, port) {
     .map(r => ({name:r.vessel||r.name, dateStr:r.dateStr||(r.supplyDate?_parseDateLocal(r.supplyDate).toLocaleDateString():'—'), vQ:_recActQty(r,'v'), mQ:_recActQty(r,'m'), bdnV:r.bdnV||'', bdnM:r.bdnM||'', bdnDateV:_bdnYmd(r.bdnDateV), bdnDateM:_bdnYmd(r.bdnDateM), supplyDay:_rptSupplyDay(r), bargeLabel:r.barge||r.bargeLabel, fromSaved:true, fromArchive:!!r._fromArchive, spec:r.spec, agent:r.agent, notes:r.notes, area:r.area, areaCode:r.areaCode}));
 }
 // BDN date shown in the Monthly Report for one grade: the date entered on the BDN, else the
-// supply day (date only) marked * — nothing for a grade that was not supplied.
+// supply day (date only; no "*" or note on the report any more, 7 Dec 2026) — nothing for a
+// grade that was not supplied.
 const _RPT_BDN_NOTE = '* BDN date not entered yet — the supply date is shown.';
 function _rptBdnDate(r, g) {
   const ymd = g === 'v' ? r.bdnDateV : r.bdnDateM, qty = g === 'v' ? r.vQ : r.mQ, no = g === 'v' ? r.bdnV : r.bdnM;
   if (!(qty > 0) && !no) return { text: '', star: false }; // that grade was not supplied
   if (ymd) return { text: _dealDateStr(ymd), star: false };
-  return r.supplyDay ? { text: _dealDateStr(r.supplyDay) + ' *', star: true } : { text: '—', star: false };
+  return r.supplyDay ? { text: _dealDateStr(r.supplyDay), star: false } : { text: '—', star: false };
 }
 // The supply day (YYYY-MM-DD, no time) of a report record: from its supply date, or — for an
 // older archived row that kept only the shown date — from that date.
@@ -24836,6 +24839,7 @@ async function downloadMonthlyReport(btnEl) {
     [['Signature :', ''], ['Name :', _RPT_SIGN.name], ['Title   :', _RPT_SIGN.title]].forEach(([k, v], i) => {
       const a = ws.getCell('A' + (nr + i)); ws.mergeCells('A' + (nr + i) + ':B' + (nr + i)); a.value = k; a.font = { bold:true, size:11, name:'Calibri' };
       const b = ws.getCell('C' + (nr + i)); ws.mergeCells('C' + (nr + i) + ':E' + (nr + i)); b.value = v; b.font = { bold:true, size:11, name:'Calibri' };
+      if (i === 0) { ws.getRow(nr).height = 42; a.alignment = { vertical:'top' }; } // room to sign
     });
     ws.views = [{ state:'frozen', ySplit:H }];
 

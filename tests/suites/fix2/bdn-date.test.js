@@ -3,7 +3,7 @@
    • Saved Records: shown on the record; Edit has both dates, the Change Summary lists them,
      saving updates the checklist row too; a date can be cleared
    • Monthly Report (Excel + PDF): "BDN Date (VLSFO)" / "BDN Date (LSMGO)" columns instead of
-     the supply date and time; not entered yet → the supply day (no time) marked *, with a note;
+     the supply date and time; not entered yet → the supply day (no time; no "*" or note since 7 Dec 2026);
      nothing for a grade not supplied; the month a supply counts in is unchanged
    • the archive PDF keeps its Date column; synced to another device
    node suites/fix2/bdn-date.test.js [appDir] */
@@ -113,7 +113,7 @@ async function scenario(browser, name, fn) {
     const head = xl.rows.find(r => r[0] === 'S.No.') || [];
     check('B3 Excel: "BDN Date" columns per grade instead of "Date of Supply"', head.join('|') === 'S.No.|Vessel Name|VLSFO Qty (MT)|BDN No. (VLSFO)|BDN Date (VLSFO)|MGO Qty (MT)|BDN No. (LSMGO)|BDN Date (LSMGO)|Barge' && !/Date of Supply/.test(flat), { head, dialogs: xl.dialogs });
     check('B3 Excel: entered BDN dates shown (date only, no time)', /1 \| VITORIA \| 697\.5 \| BDN-1 \| 30 Oct 2026 \| 120 \| BDN-2 \| 31 Oct 2026 \| Barge 1/.test(flat), flat.slice(0, 900));
-    check('B3 Excel: not entered → the supply day marked *, nothing for the grade not supplied, and the note', flat.includes('2 | DAISY | 0 |  |  | 449 | M/77 | ' + xl.day + ' * | Barge 1') && /\* BDN date not entered yet — the supply date is shown\./.test(flat) && !/\d\d:\d\d/.test(xl.rows.slice(xl.rows.indexOf(head) + 1).map(r => r.join(' ')).join(' ')), { day: xl.day, flat: flat.slice(0, 1200) });
+    check('B3 Excel: not entered → the supply day (no "*", no note any more — 7 Dec 2026), nothing for the grade not supplied', flat.includes('2 | DAISY | 0 |  |  | 449 | M/77 | ' + xl.day + ' | Barge 1') && !/\*/.test(flat) && !/BDN date not entered yet/.test(flat) && !/\d\d:\d\d/.test(xl.rows.slice(xl.rows.indexOf(head) + 1).map(r => r.join(' ')).join(' ')), { day: xl.day, flat: flat.slice(0, 1200) });
     check('B3 Excel: totals unchanged (VLSFO 697.5, MGO 569)', /\| Total \| 697\.5 \|  \|  \| 569 \|/.test(flat), flat.slice(-400));
     const pdf = await A.page.evaluate(async () => {
       let html = ''; const orig = _flowExportReportPDF; _flowExportReportPDF = async h => { html = h; };
@@ -125,7 +125,7 @@ async function scenario(browser, name, fn) {
       out.archHasDate = /<th>Date<\/th>/.test(arch) && !/BDN date/.test(arch);
       return out;
     });
-    check('B3 PDF: BDN date columns instead of Date, the dates and the * note', JSON.stringify(pdf.head) === JSON.stringify(['S.No.', 'Vessel', 'VLSFO (MT)', 'BDN (VLSFO)', 'BDN date', 'MGO (MT)', 'BDN (LSMGO)', 'BDN date', 'Barge', 'Port']) && pdf.rows[0][4] === '30 Oct 2026' && pdf.rows[0][7] === '31 Oct 2026' && pdf.rows[1][4] === '' && / \*$/.test(pdf.rows[1][7]) && pdf.note, pdf);
+    check('B3 PDF: BDN date columns instead of Date, the dates (not entered: the supply day, no "*" / note)', JSON.stringify(pdf.head) === JSON.stringify(['S.No.', 'Vessel', 'VLSFO (MT)', 'BDN (VLSFO)', 'BDN date', 'MGO (MT)', 'BDN (LSMGO)', 'BDN date', 'Barge', 'Port']) && pdf.rows[0][4] === '30 Oct 2026' && pdf.rows[0][7] === '31 Oct 2026' && pdf.rows[1][4] === '' && /^\d\d [A-Z][a-z]{2} \d{4}$/.test(pdf.rows[1][7]) && !pdf.note, pdf);
     check('B3 the archive PDF keeps its Date column', pdf.archHasDate, pdf.archHasDate);
   });
 
@@ -148,7 +148,7 @@ async function scenario(browser, name, fn) {
       const p = document.getElementById('monthly-preview');
       return { head: [...p.querySelectorAll('th')].map(t => t.textContent), dates: [...p.querySelectorAll('.rp-bdn-date')].map(t => t.textContent), note: /BDN date not entered yet/.test(p.textContent) };
     });
-    check('B4 the on-screen preview shows the same BDN dates as the files', pv.head.filter(h => h === 'BDN date').length === 2 && !pv.head.includes('Date') && pv.dates[0] === '30 Oct 2026' && pv.dates[1] === '31 Oct 2026' && pv.dates[2] === '' && / \*$/.test(pv.dates[3]) && pv.note, pv);
+    check('B4 the on-screen preview shows the same BDN dates as the files', pv.head.filter(h => h === 'BDN date').length === 2 && !pv.head.includes('Date') && pv.dates[0] === '30 Oct 2026' && pv.dates[1] === '31 Oct 2026' && pv.dates[2] === '' && /^\d\d [A-Z][a-z]{2} \d{4}$/.test(pv.dates[3]) && !pv.note, pv);
     await A.page.setViewportSize({ width: 360, height: 760 });
     const w = await A.page.evaluate(() => {
       try { closeMonthlyReport(); } catch (e) {}

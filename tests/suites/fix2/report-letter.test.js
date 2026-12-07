@@ -121,6 +121,27 @@ const seed = () => { const s = U.seedPayload({ vessels: [] }); s.state.barges = 
   const p = lay.p75;
   check('L7 75 supplies: logo + letter on the first page only, footer + Total + signature on the last only, the 23rd starts page 2, header row on every page',
     p.length === 3 && p[0].logo && p[0].letter && !p[0].footer && !p[0].total && p[0].rows === 22 && !p[1].logo && !p[1].footer && p[1].first === '23' && p[1].rows === 30 && !p[2].logo && p[2].footer && p[2].total && p[2].sign && p[2].rows === 23 && p.every(x => x.head), p);
+  // the page itself (7 Dec 2026): logo alone at the top left, the letter under it, room to sign,
+  // a smaller footer, and 30 rows + all of it inside one landscape page, for FUJ and KFK
+  const fit = await B.page.evaluate(async () => {
+    const mk = n => Array.from({ length: n }, (_, i) => ({ vessel: 'CMA CGM WADI DUKA ' + i, v: 100, m: 12, bdnV: 'FN/100', bdnM: 'FN/M/1', bdnDateV: { text: '01 Nov 2026' }, bdnDateM: { text: '01 Nov 2026' }, barge: 'FNSA 10', port: 'FUJ A' }));
+    const out = {};
+    for (const port of ['FUJ', 'KFK']) {
+      const L = _rptLetter({ mode: 'month', mon: 10, yr: 2026 }, port, []);
+      const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:1123px'; document.body.appendChild(box);
+      box.innerHTML = _flowLetterheadPagesHTML({ rows: mk(30), totV: 1, totM: 1, letter: L, sign: _RPT_SIGN })[0];
+      await Promise.all([...box.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => im.onload = r)));
+      const pg = box.querySelector('.lhp'); pg.style.height = 'auto';
+      const R = el => el.getBoundingClientRect(), logo = R(box.querySelector('.rpt-logo')), table = R(box.querySelector('table'));
+      const firstText = [...box.querySelectorAll('.rpt-letter div')].filter(d => /To,|MONTHLY BUNKERING/.test(d.textContent) && !d.querySelector('div')).map(R)[0];
+      const sign = box.querySelector('.rpt-sign > div'), foot = R(box.querySelector('.rpt-footer'));
+      out[port] = { height: R(pg).height, logoLeft: Math.round(logo.left - R(pg).left), letterBelowLogo: firstText && firstText.top >= logo.bottom - 1, tableBelow: table.top >= logo.bottom, signRoom: R(sign).height, footH: foot.height };
+      box.remove();
+    }
+    return out;
+  });
+  check('L8 one page holds 30 rows with the letter, Total, signature and footer (FUJ and KFK)', fit.FUJ.height <= 794 && fit.KFK.height <= 794, fit);
+  check('L8 the logo alone at the top left; "To, / The Harbour Master" (KFK: the title) under it; room to sign; a smaller footer', ['FUJ', 'KFK'].every(k => fit[k].logoLeft === 24 && fit[k].letterBelowLogo && fit[k].tableBelow && fit[k].signRoom >= 36 && fit[k].footH <= 90), fit);
   const errsB = U.realErrors(B);
   await B.ctx.close();
   const errs = U.realErrors(A).concat(errsB);
