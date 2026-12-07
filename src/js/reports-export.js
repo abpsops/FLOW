@@ -344,13 +344,14 @@ function getMonthlyRows(mon, yr, port) {
     .map(r => ({name:r.vessel||r.name, dateStr:r.dateStr||(r.supplyDate?_parseDateLocal(r.supplyDate).toLocaleDateString():'—'), vQ:_recActQty(r,'v'), mQ:_recActQty(r,'m'), bdnV:r.bdnV||'', bdnM:r.bdnM||'', bdnDateV:_bdnYmd(r.bdnDateV), bdnDateM:_bdnYmd(r.bdnDateM), supplyDay:_rptSupplyDay(r), bargeLabel:r.barge||r.bargeLabel, fromSaved:true, fromArchive:!!r._fromArchive, spec:r.spec, agent:r.agent, notes:r.notes, area:r.area, areaCode:r.areaCode}));
 }
 // BDN date shown in the Monthly Report for one grade: the date entered on the BDN, else the
-// supply day (date only) marked * — nothing for a grade that was not supplied.
+// supply day (date only; no "*" or note on the report any more, 7 Dec 2026) — nothing for a
+// grade that was not supplied.
 const _RPT_BDN_NOTE = '* BDN date not entered yet — the supply date is shown.';
 function _rptBdnDate(r, g) {
   const ymd = g === 'v' ? r.bdnDateV : r.bdnDateM, qty = g === 'v' ? r.vQ : r.mQ, no = g === 'v' ? r.bdnV : r.bdnM;
   if (!(qty > 0) && !no) return { text: '', star: false }; // that grade was not supplied
   if (ymd) return { text: _dealDateStr(ymd), star: false };
-  return r.supplyDay ? { text: _dealDateStr(r.supplyDay) + ' *', star: true } : { text: '—', star: false };
+  return r.supplyDay ? { text: _dealDateStr(r.supplyDay), star: false } : { text: '—', star: false };
 }
 // The supply day (YYYY-MM-DD, no time) of a report record: from its supply date, or — for an
 // older archived row that kept only the shown date — from that date.
@@ -508,6 +509,7 @@ async function downloadMonthlyReport(btnEl) {
     [['Signature :', ''], ['Name :', _RPT_SIGN.name], ['Title   :', _RPT_SIGN.title]].forEach(([k, v], i) => {
       const a = ws.getCell('A' + (nr + i)); ws.mergeCells('A' + (nr + i) + ':B' + (nr + i)); a.value = k; a.font = { bold:true, size:11, name:'Calibri' };
       const b = ws.getCell('C' + (nr + i)); ws.mergeCells('C' + (nr + i) + ':E' + (nr + i)); b.value = v; b.font = { bold:true, size:11, name:'Calibri' };
+      if (i === 0) { ws.getRow(nr).height = 42; a.alignment = { vertical:'top' }; } // room to sign
     });
     ws.views = [{ state:'frozen', ySplit:H }];
 
