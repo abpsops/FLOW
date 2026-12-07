@@ -598,7 +598,13 @@ function _flowLetterheadPagesHTML(d) {
   // room to sign between "Signature :" and the name
   const sign = d.sign ? '<div class="rpt-sign" style="margin-top:6px;font-size:10.5px;font-weight:700;color:#000;line-height:14px">'
     + '<div style="height:40px">Signature :</div><div>Name : &nbsp;' + esc(d.sign.name) + '</div><div>Title &nbsp; : &nbsp;' + esc(d.sign.title) + '</div></div>' : '';
-  const footer = '<img class="rpt-footer" src="' + G.footer.src + '" style="height:84px;width:auto;display:block;margin:auto auto 0">';
+  // the footer band over the full width, thin: English block left, round logo centred, Arabic
+  // block right (each at the same small height, nothing stretched), the name rule across
+  const F = G.footer, fh = 66, ry = Math.round(F.ruleY / F.h * fh);
+  const fimg = function(x, extra) { return '<img src="' + x.src + '" style="height:' + fh + 'px;width:auto;display:block;position:relative' + (extra || '') + '">'; };
+  const footer = '<div class="rpt-footer" style="position:relative;height:' + fh + 'px;margin-top:auto;display:flex;justify-content:space-between;align-items:flex-start">'
+    + '<div style="position:absolute;left:0;right:0;top:' + (ry - 1) + 'px;border-top:1.5px solid #222"></div>'
+    + fimg(F.left) + fimg(F.logo, ';position:absolute;left:50%;transform:translateX(-50%)') + fimg(F.right) + '</div>';
   const chunks = _lhChunks(rows.length);
   let at = 0;
   return chunks.map(function(n, p) {
