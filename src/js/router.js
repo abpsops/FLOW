@@ -16,7 +16,7 @@ const PAGE_META = {
   agents:       { title: 'Agent Directory',             sub: 'Fujairah shipping agents — company names & email contacts',                section: 'planning' },
   reports:      { title: 'Reports & Analytics',         sub: 'Supply performance, fuel volumes, barge utilisation',                      section: 'reports' },
   deals:        { title: 'Loading Deals',               sub: 'Bulk purchases — what each loading lifted (per BL) and what is left to lift', section: 'reports' },
-  commandcenter:{ title: 'Command Center',              sub: 'Live wallboard — barge ROB, vessel schedule, active alerts',                section: 'system' },
+  commandcenter:{ title: 'Terminal Ops',                sub: 'Live wallboard — barge ROB, vessel schedule, active alerts',                section: 'system' },
   checklist:    { title: 'Supply Operations Checklist', sub: 'Enter actuals and save each supply',                                         section: 'reports' },
   records:      { title: 'Saved Supply Records',        sub: 'All completed supply operations — historical log',                          section: 'reports' },
   bargetracking:{ title: 'Barge Tracking Reports',      sub: 'Barge tracking report uploads — view and download',                        section: 'reports' },

@@ -4,6 +4,7 @@
    • a double-click on Save in the Reload dialog records the reload once; negatives refused
    • "Save Parameters" on a barge card keeps the manual ROB correction unless Opening ROB changed
    • removing a barge asks first, and takes its ROB correction / baked ids / blocks with it
+   • the wallboard page is called "Terminal Ops" (was "Command Center")
    node suites/fix2/small.test.js [appDir] */
 const H = require('../../harness/harness.js');
 const appDir = process.argv[2] || H.APP_DIR;
@@ -178,6 +179,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // fresh figure of a barge added back, so correcting them later moves nothing.
     check('S5 removal takes its correction, blocks and reloads with it, keeps its baked list; the pinned nomination goes back to Auto', after.barges === 1 && !after.manual.some(k => k.startsWith(r.b2 + '_') && k !== r.b2 + '_measured') && after.manual.includes(r.b2 + '_measured') && after.baked.includes(String(r.b2)) && after.blocks === 0 && after.reloads === 0 && after.pin === '', after);
     check('S5 a new barge given the same id starts clean (its own opening ROB, no blocks)', after.newLive[0] === 1500 && after.newLive[1] === 200 && after.newBlocks === 0, after);
+  });
+
+  // 8 Dec 2026: "rename Command Center to Terminal Ops" (the page id stays commandcenter)
+  await scenario(browser, 'S6 Terminal Ops', async (page) => {
+    const r = await page.evaluate(async () => {
+      try { flowWelcomeGo('dashboard'); } catch (e) {}
+      showPage('commandcenter'); await new Promise(res => setTimeout(res, 200));
+      const vis = el => el && el.offsetParent !== null;
+      const shown = [...document.querySelectorAll('body *')].filter(el => vis(el) && [...el.childNodes].some(n => n.nodeType === 3 && /command\s*cent(er|re)/i.test(n.nodeValue)));
+      const out = { nav: document.getElementById('nav-commandcenter').textContent.trim(), title: document.querySelector('#page-commandcenter .page-title').textContent.trim(),
+        top: (document.getElementById('topbar-page-title') || {}).textContent || '', active: document.getElementById('nav-commandcenter').classList.contains('active'), oldShown: shown.length };
+      showPage('dashboard');
+      return out;
+    });
+    check('S6 the sidebar, the page title and the top bar read "Terminal Ops"; it still opens the wallboard; "Command Center" shown nowhere', r.nav === 'Terminal Ops' && r.title === 'Terminal Ops' && /Terminal Ops/.test(r.top) && r.active && r.oldShown === 0, r);
   });
 
   await browser.close();
