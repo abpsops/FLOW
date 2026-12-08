@@ -183,7 +183,7 @@ function _refreshLoadingViews() {
     else _blPreview();
   }
   if (_currentPage === 'loading') { renderLoadingList(); _ldRefreshDealSelect(undefined, 'pull'); }
-  if (typeof _refreshDealsIfShown === 'function') _refreshDealsIfShown();
+  if (typeof _refreshDealsIfShown === 'function') _refreshDealsIfShown(); if (typeof _refreshInventoryIfShown === 'function') _refreshInventoryIfShown();
 }
 
 function _toastMerged(conflicts) {

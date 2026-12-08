@@ -846,7 +846,7 @@ function _refreshLoadingConsumers() {
   if (typeof renderTimelineLoadingStrip === 'function') renderTimelineLoadingStrip();
   if (typeof refreshDashboard === 'function' && document.getElementById('page-dashboard')?.classList.contains('active')) refreshDashboard();
   if (typeof _rlRefreshIfShown === 'function') _rlRefreshIfShown(); // forecast + reload alerts
-  if (typeof _refreshDealsIfShown === 'function') _refreshDealsIfShown(); // deal balances
+  if (typeof _refreshDealsIfShown === 'function') _refreshDealsIfShown(); if (typeof _refreshInventoryIfShown === 'function') _refreshInventoryIfShown(); // deal balances
 }
 
 function _refreshLoadingTerminalDatalist() {

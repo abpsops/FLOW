@@ -13,6 +13,7 @@ const PAGE_META = {
   alerts:       { title: 'Alerts & Notices',            sub: 'PAQ status · Barge ROB alerts · Replenishment · Schedule reminders',        section: 'operations' },
   bargefleet:   { title: 'Barge Fleet Configuration',   sub: 'Register barges, ROB, pump rates and operational parameters',               section: 'planning' },
   availability: { title: 'Availability Check',          sub: 'Next Supply Availability — multi-barge checker with split recommendation', section: 'planning' },
+  inventory:    { title: 'Inventory',                   sub: 'Sold and unsold stock — barge ROB + open deals − nominations to supply',     section: 'planning' },
   agents:       { title: 'Agent Directory',             sub: 'Fujairah shipping agents — company names & email contacts',                section: 'planning' },
   reports:      { title: 'Reports & Analytics',         sub: 'Supply performance, fuel volumes, barge utilisation',                      section: 'reports' },
   deals:        { title: 'Loading Deals',               sub: 'Bulk purchases — what each loading lifted (per BL) and what is left to lift', section: 'reports' },
@@ -59,6 +60,7 @@ function showPage(id) {
   if (id === 'dashboard')    refreshDashboard();
   if (id === 'reports')      refreshReports();
   if (id === 'deals')        renderDeals();
+  if (id === 'inventory')    renderInventory();
   if (id === 'commandcenter') renderCommandCenter();
   if (id === 'records')      renderSavedRecords();
   if (id === 'checklist')    { renderChecklist(_lastSched || []); }

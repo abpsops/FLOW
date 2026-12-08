@@ -78,6 +78,7 @@ const SUITES = [
   ['fix-calling-pdf', 'suites/fix2/calling-pdf.test.js', 'Calling Instructions: Download PDF = the generated .docx drawn page by page (same design), .docx re-download keeps the formatting'],
   ['fix-calling-pdf-word', 'suites/fix2/calling-pdf-word.test.js', 'Calling Instructions PDF laid out as Word: logo at the right margin, address right-aligned, the template\'s fonts (Normal = Century, not the app font), Word line spacing (single = font line height, empty lines, at least), Tahoma look-alike'],
   ['fix-deals', 'suites/fix2/deals.test.js', 'Loading Deals: bulk purchases drawn down by loadings (BL quantity on completion), linked automatically, synced, closed/removed; What-if Planner gone'],
+  ['fix-inventory', 'suites/fix2/inventory.test.js', 'Inventory (Planning): total stock (barge ROB + left on open deals), sold (nominations to supply, range at max, ON HOLD counted), unsold / oversold, a loading counted once, read-only'],
   ['vessel-ids', 'suites/nominations/ids.test.js', 'IMO + MMSI on nominations: rules, card states, auto-move, look up, legacy move, sync, Needs Attention, warnings, placeholders, import'],
 ];
 
