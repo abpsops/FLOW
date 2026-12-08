@@ -132,7 +132,8 @@ function _refreshGlobalAlertsBell() {
   _globalAlertsPrevKeys = new Set(alerts.map(a => a.key));
 }
 
-const TRADER_ALLOWED_PAGES = ['dashboard', 'nominations', 'bargetracking'];
+// 'inventory' (8 Dec 2026): traders see the sold / unsold stock too — the page only reads.
+const TRADER_ALLOWED_PAGES = ['dashboard', 'nominations', 'bargetracking', 'inventory'];
 
 function _roleTimeout(p, ms) {
   return Promise.race([p, new Promise(function(_, rej) { setTimeout(function() { rej(new Error('timed out')); }, ms); })]);

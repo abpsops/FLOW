@@ -11,6 +11,7 @@
    • more sold than in stock: "Oversold" in red with the shortfall
    • colours: grade-coloured cards, coloured figure tiles, a sold / unsold bar, a status pill
    • opening the page writes nothing
+   • a trader sees the page too (same figures), and writes nothing
    node suites/fix2/inventory.test.js [appDir] */
 const path = require('path');
 if (process.argv[2]) process.env.APP_DIR = path.resolve(process.argv[2]);
@@ -163,6 +164,19 @@ const view = page => page.evaluate(() => {
     check('I3 31,000 MT sold against 24,510.014 MT: "Oversold" in red, 6,489.986 MT short, with the warning', s.g.VLSFO.sold === 31000 && near(s.g.VLSFO.unsold, -6489.986) && s.bad && s.shown.vu === '6,489.986' && s.shown.vc === '-6,489.986' && /Oversold/.test(s.cardV) && /6,489\.986 MT short/.test(s.warn), [s.g.VLSFO, s.shown, s.bad, s.warn]);
     check('I3 the bar is all red, status "OVERSOLD", legend "Sold 126.5% of stock · Short 26.5%"', s.look.status === 'OVERSOLD' && s.look.barBad && parseFloat(s.look.soldW) === 100 && /Sold 126\.5% of stock/.test(s.look.legend) && /Short 26\.5%/.test(s.look.legend), s.look);
     check('I3 the other grade is not affected', near(s.g.LSMGO.unsold, 2247.171) && /Unsold/.test(s.cardM) && !/Oversold/.test(s.cardM), s.g.LSMGO);
+  });
+
+  await scenario('I4 a trader sees Inventory too', async (openT) => {
+    const db = mkDb();
+    const T = await openT(db, 'user-trader');
+    await new Promise(r => setTimeout(r, 500));
+    const w0 = U.writes(db, 'user-trader').length;
+    const nav = await T.page.evaluate(() => ({ trader: isTrader(), inv: document.getElementById('nav-inventory').style.display !== 'none', deals: document.getElementById('nav-deals').style.display !== 'none', loading: document.getElementById('nav-loading').style.display !== 'none' }));
+    const s = await view(T.page);
+    check('I4 the trader has the Inventory item (Loading and Loading Deals stay hidden) and the page opens', nav.trader && nav.inv && !nav.deals && !nav.loading && s.active && s.title === 'Inventory', [nav, s.active, s.title]);
+    check('I4 the trader sees the same figures as the operator', s.shown.vt === '24,510.014' && s.shown.vs === '1,500' && s.shown.vu === '23,010.014' && s.shown.mt === '2,647.171' && s.shown.ms === '400' && s.shown.mu === '2,247.171' && s.nomRows.length === 4 && s.dealRows.length === 3 && s.rob.length === 3, s.shown);
+    await T.page.evaluate(() => _waitForSaveIdle());
+    check('I4 nothing is written from the trader session', U.writes(db, 'user-trader').length === w0, [w0, U.writes(db, 'user-trader').length]);
   });
 
   await browser.close();
