@@ -133,3 +133,9 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .activity-item.is-hold{background:var(--red-lt,#FAEAE8);border-radius:6px}
 .activity-item.is-hold .activity-title{color:var(--red,#AE3A2E)}
 .vcard.flash{outline:3px solid var(--red,#AE3A2E);outline-offset:2px}
+/* Track Record Watchlist: minimize */
+.tr-watch-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tr-watch-count{font-size:11px;font-weight:600;color:var(--sub);margin-left:4px}
+.tr-min-btn{font-size:11px;font-weight:700;padding:4px 10px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--sub);cursor:pointer;font-family:inherit;white-space:nowrap}
+.tr-min-btn:hover{border-color:var(--azure-bd,#9cc3ee);color:var(--azure,#1f6fd1)}
+#dash-tr-card.is-min .tr-watch-head .chart-title{margin-bottom:0}

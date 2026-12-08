@@ -196,6 +196,28 @@ const nom = (nomUid, name, daysAhead) => { const eta = new Date(NOW + daysAhead 
     check('T6 a late supply saved: the open card of the same vessel shows the banner at once', twin.before === '' && /Came after its laycan 1×/.test(twin.after), twin);
   });
 
+  /* T7 — "– Minimize": folds the watchlist to its title with the count; remembered on this device */
+  await scenario('T7 minimize', async (openT) => {
+    const dl = log([['delayed', ent('STAR NINA', 10)], ['timely', ent('MV ATREBATES', 12, { flagUnready: true })]]);
+    const db = H.createDb({ workspace: U.seedPayload({ deliveryLog: dl, vessels: [nom('n1', 'STAR NINA', 3)] }), realtime: false });
+    const A = await openT(db, 'user-operator');
+    const st = p => p.evaluate(() => { try { flowWelcomeGo('dashboard'); } catch (e) {} showPage('dashboard'); renderTrackRecordWatchlist(); const b = document.getElementById('dash-tr-body'), btn = document.getElementById('dash-tr-min');
+      return { hidden: b.hidden, shown: b.offsetHeight > 0, btn: btn.textContent, exp: btn.getAttribute('aria-expanded'), count: document.getElementById('dash-tr-count').textContent, rows: document.querySelectorAll('#dash-track-record-watchlist details.tr-watch-row').length, ls: localStorage.getItem('flow_trwatch_min') }; });
+    const s0 = await st(A.page);
+    check('T7 open by default: "– Minimize", the list shows, title count "· 2 vessels · 1 nominated again"', !s0.hidden && s0.shown && s0.btn === '– Minimize' && s0.exp === 'true' && s0.rows === 2 && s0.count === '· 2 vessels · 1 nominated again', s0);
+    await A.page.evaluate(() => toggleTrWatchMin());
+    const s1 = await st(A.page);
+    check('T7 Minimize: the list folds away (title + count stay), button "▸ Show", remembered', s1.hidden && !s1.shown && s1.btn === '▸ Show' && s1.exp === 'false' && s1.count === s0.count && s1.ls === '1', s1);
+    await A.page.reload({ waitUntil: 'load' }); await sleep(2500); await U.helpers(A);
+    const s2 = await st(A.page);
+    check('T7 after a reload it stays minimized', s2.hidden && s2.btn === '▸ Show', s2);
+    await A.page.evaluate(() => document.getElementById('dash-tr-min').click());
+    const s3 = await st(A.page);
+    check('T7 Show: the list is back, same rows', !s3.hidden && s3.shown && s3.btn === '– Minimize' && s3.rows === 2 && s3.ls === '0', s3);
+    const sync = U.row(db).payload.state;
+    check('T7 nothing about it is saved to the workspace (device only)', !JSON.stringify(sync).includes('trwatch'));
+  });
+
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
