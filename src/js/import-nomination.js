@@ -432,6 +432,7 @@ function addVessel(def = {}) {
   // Duplicates page: the cards this one was confirmed to be a separate call from, and the cards merged into it
   c._dupOk = Array.isArray(def.dupOk) ? def.dupOk.filter(function(x) { return typeof x === 'string' && x; }) : [];
   c._mergedFrom = Array.isArray(def.mergedFrom) ? _deepClone(def.mergedFrom).filter(_isPlainObj) : [];
+  c._hold = _holdOk(def.hold); // supply ON HOLD: { at, reason } or null
   c._seqNo = _seqNoOf(def.seqNo); // supply order set by hand on the schedule (No.), 0 = automatic
   if (sts) c.setAttribute('data-sts', '1');
   // Every field value below is user/sync data — esc() it (see esc() header).
@@ -439,6 +440,7 @@ function addVessel(def = {}) {
   <div class="vcard-hdr">
     <div class="vhdr-l"><span class="vnum">VESSEL ${String(id).padStart(2,'0')}</span><span class="vid-badge" id="v${id}-idbadge"></span><label class="sts-chk" title="Tick if this nomination is a ship-to-ship (STS) supply"><input type="checkbox" id="v${id}-sts" ${sts ? 'checked' : ''} onchange="toggleSts(${id})" aria-label="STS operation">STS</label><label class="sts-chk" title="Tick to supply this vessel only once its laycan opens — an early arrival waits for the laycan"><input type="checkbox" id="v${id}-lconly" ${lcOnly ? 'checked' : ''} onchange="toggleLcOnly(${id})" aria-label="Supply within laycan only">Laycan only</label></div>
     <div style="display:flex;gap:6px;align-items:center">
+      <button class="vhold-btn" id="v${id}-hold-btn" onclick="toggleHold(${id})" title="Put this supply on hold (it keeps its place in the schedule, shown red) / release it">⏸ Hold</button>
       <button class="send-email-btn" id="v${id}-send-email-btn" onclick="sendNominationEmailForCard(${id})">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
         Send Nomination Email
@@ -451,7 +453,7 @@ function addVessel(def = {}) {
     </div>
   </div>
   <div class="g4 mb10 vrow-ids">
-    <div class="field vname-field"><label>Vessel Name</label><input type="text" id="v${id}-name" value="${esc(name)}" oninput="clearTimeout(upd._t);upd._t=setTimeout(saveSharedState,1500);clearTimeout(window._trBanner${id});window._trBanner${id}=setTimeout(function(){renderVesselTrackRecordBanner('v${id}-name','v${id}-track-record');_trImoSuggest(${id},true)},400);_vidRender(${id});_vidSyncAlertsSoon();_trSyncAlertsSoon()"><div id="v${id}-track-record"></div><div class="dup-merged" id="v${id}-merged"></div></div>
+    <div class="field vname-field"><label>Vessel Name</label><input type="text" id="v${id}-name" value="${esc(name)}" oninput="clearTimeout(upd._t);upd._t=setTimeout(saveSharedState,1500);clearTimeout(window._trBanner${id});window._trBanner${id}=setTimeout(function(){renderVesselTrackRecordBanner('v${id}-name','v${id}-track-record');_trImoSuggest(${id},true)},400);_vidRender(${id});_vidSyncAlertsSoon();_trSyncAlertsSoon()"><div id="v${id}-track-record"></div><div class="dup-merged" id="v${id}-merged"></div><div class="vhold-note" id="v${id}-holdnote" hidden></div></div>
     <div class="field vid-field" role="group" aria-labelledby="v${id}-ids-lbl">
       <label id="v${id}-ids-lbl" for="v${id}-imo" title="At least one of the two is required">IMO Number / MMSI <span class="vid-req" aria-hidden="true">*</span><span class="vid-sub"> — at least one</span></label>
       <div class="vid-pair">
@@ -576,6 +578,7 @@ function addVessel(def = {}) {
   _qtyHints(id);
   _vidRender(id); // IMO / MMSI state, header badge, look-up links
   _dupRenderMergedNote(id);
+  _holdRenderCard(id);
   if (lc || eta) upd(id);
   populateBargeDropdowns();
   // Show the track record immediately for a restored/existing nomination
@@ -680,7 +683,7 @@ function getVessels(quiet) {
     const sts     = _cardSts(id);
     out.push({id, name, sts, lc, eta, effectiveETA, vq, mq, type, spec, agent, mani, area, isDelayed, isEarly, noFirmETA, paq, bargeId, lcOnly, held,
               refuel: refuelChk && (rfv>0||rfm>0), rfv, rfm, rfvr, rfmr, nomUid, imo, mmsi, remarks, etaWin, winHrs,
-              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null, seqNo: _seqNoOf(c._seqNo)});
+              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null, seqNo: _seqNoOf(c._seqNo), onHold: _holdOk(c._hold)});
   });
   return out;
 }
