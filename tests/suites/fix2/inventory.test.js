@@ -9,6 +9,7 @@
    • a supplied nomination is not counted as sold; a closed deal is not counted as stock
    • a loading marked Completed moves its quantity from the deal to the ROB — the total is unchanged
    • more sold than in stock: "Oversold" in red with the shortfall
+   • colours: grade-coloured cards, coloured figure tiles, a sold / unsold bar, a status pill
    • opening the page writes nothing
    node suites/fix2/inventory.test.js [appDir] */
 const path = require('path');
@@ -66,6 +67,9 @@ const view = page => page.evaluate(() => {
     cardV: card('VLSFO'), cardM: card('LSMGO'), rob: rows('inv-rob-tbl'), dealRows: rows('inv-deal-tbl'), nomRows: rows('inv-nom-tbl'),
     holdRow: !!document.querySelector('#inv-nom-tbl tr.inv-hold[data-nu="n3"]'), foot: (document.querySelector('.inv-foot') || {}).textContent || '',
     active: document.getElementById('page-inventory').classList.contains('active'), title: document.getElementById('topbar-page-title').textContent.trim(),
+    look: (function() { const c = document.querySelector('.inv-card[data-inv-grade="VLSFO"]'), bar = c.querySelector('.inv-bar'), cs = e => getComputedStyle(e).backgroundColor;
+      return { status: c.querySelector('.inv-status').textContent, barPct: bar ? Number(bar.dataset.soldPct) : null, barBad: !!bar && bar.classList.contains('bad'), soldW: bar ? bar.querySelector('.inv-bar-sold').style.width : '', legend: c.querySelector('.inv-legend').textContent.replace(/\s+/g, ' '),
+        kTotal: cs(c.querySelector('.inv-kpi-total')), kSold: cs(c.querySelector('.inv-kpi-sold')), kMain: cs(c.querySelector('.inv-kpi-main')), chips: Array.from(document.querySelectorAll('#inv-deal-tbl .inv-chip')).map(x => x.className + ':' + x.textContent), nums: document.querySelectorAll('.inv-detail .inv-num').length }; })(),
     bad: !!document.querySelector('.inv-card[data-inv-grade="VLSFO"] .inv-kpi-main.bad'), warn: (document.querySelector('.inv-card[data-inv-grade="VLSFO"] .deal-warn.bad') || {}).textContent || '' };
 });
 
@@ -105,6 +109,7 @@ const view = page => page.evaluate(() => {
     check('I1 the page shows those figures', s.shown.vt === '24,510.014' && s.shown.vs === '1,500' && s.shown.vu === '23,010.014' && s.shown.vc === '23,010.014' && s.shown.mt === '2,647.171' && s.shown.ms === '400' && s.shown.mu === '2,247.171', s.shown);
     check('I1 the calculation lines are written out, with the barges, the scheduled loading and the range note', /ROB on the barges/.test(s.cardV) && /FNSA 10 368\.756 \+ FNSA 11 2,042/.test(s.cardV) && /Left on open deals/.test(s.cardV) && /5,000 MT of it is scheduled to load/.test(s.cardV) && /Sold — nominations to supply/.test(s.cardV) && /at the minimums: 1,300 sold, 23,210\.014 unsold/.test(s.cardV) && /1 on hold \(300 MT\) included/.test(s.cardM) && /Unsold/.test(s.cardV), [s.cardV, s.cardM]);
     check('I1 detail tables: barges with a total, the two open deals, the three nominations (ON HOLD marked, range shown)', s.rob.length === 3 && /Total2,410\.7561,654/.test(s.rob[2]) && s.dealRows.length === 3 && /ARAMCO GUL26FS00020/.test(s.dealRows[0]) && /45,000/.test(s.dealRows[0]) && /22,900\.742/.test(s.dealRows[0]) && s.nomRows.length === 4 && /ALPHA/.test(s.nomRows[0]) && /BRAVO.*1,000.*range 800/.test(s.nomRows[1]) && /CHARLIE ON HOLD\s*awaiting payment/.test(s.nomRows[2]) && s.holdRow && /Total sold1,500400/.test(s.nomRows[3]), [s.rob, s.dealRows, s.nomRows]);
+    check('I1 colours: status "STOCK FREE", the sold/unsold bar at 6.1 % sold, three differently coloured figure tiles, grade chips, numbered sections', s.look.status === 'STOCK FREE' && s.look.barPct === 6.1 && !s.look.barBad && s.look.soldW === '6.12%' && /Sold 6\.1% of stock/.test(s.look.legend) && /Unsold 93\.9%/.test(s.look.legend) && new Set([s.look.kTotal, s.look.kSold, s.look.kMain]).size === 3 && s.look.chips.join('|') === 'inv-chip v:VLSFO|inv-chip m:LSMGO' && s.look.nums === 3, s.look);
     check('I1 not oversold: no red, no warning', !s.bad && !s.warn, [s.bad, s.warn]);
     await A.page.evaluate(() => _waitForSaveIdle());
     check('I1 opening the page writes nothing', U.writes(db, 'user-operator').length === w0, [w0, U.writes(db, 'user-operator').length]);
@@ -156,6 +161,7 @@ const view = page => page.evaluate(() => {
     await A.page.evaluate(() => { showPage('nominations'); __setV('n1', 'vlsfo', '30000'); upd(Number(__cardFor('n1'))); });
     const s = await view(A.page);
     check('I3 31,000 MT sold against 24,510.014 MT: "Oversold" in red, 6,489.986 MT short, with the warning', s.g.VLSFO.sold === 31000 && near(s.g.VLSFO.unsold, -6489.986) && s.bad && s.shown.vu === '6,489.986' && s.shown.vc === '-6,489.986' && /Oversold/.test(s.cardV) && /6,489\.986 MT short/.test(s.warn), [s.g.VLSFO, s.shown, s.bad, s.warn]);
+    check('I3 the bar is all red, status "OVERSOLD", legend "Sold 126.5% of stock · Short 26.5%"', s.look.status === 'OVERSOLD' && s.look.barBad && parseFloat(s.look.soldW) === 100 && /Sold 126\.5% of stock/.test(s.look.legend) && /Short 26\.5%/.test(s.look.legend), s.look);
     check('I3 the other grade is not affected', near(s.g.LSMGO.unsold, 2247.171) && /Unsold/.test(s.cardM) && !/Oversold/.test(s.cardM), s.g.LSMGO);
   });
 

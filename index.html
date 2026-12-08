@@ -10630,7 +10630,7 @@ function renderLoadingPage() {
    A loading is entered twice: Mark Completed (its BL leaves the deal) and the Reload / ROB update
    on the barge (it enters the ROB). Between the two entries its fuel would be missing from the
    total, or counted twice, so it is put right on a line of its own (_invLoadingGaps). */
-const _INV_GRADES = [{ key: 'VLSFO', label: 'VLSFO', c: 'var(--fuel-v)', bg: 'var(--fuel-v-lt)' }, { key: 'LSMGO', label: 'LSMGO', c: 'var(--fuel-m)', bg: 'var(--fuel-m-lt)' }];
+const _INV_GRADES = [{ key: 'VLSFO', label: 'VLSFO', c: 'var(--fuel-v)', bg: 'var(--fuel-v-lt)', bd: 'var(--fuel-v-bd)' }, { key: 'LSMGO', label: 'LSMGO', c: 'var(--fuel-m)', bg: 'var(--fuel-m-lt)', bd: 'var(--fuel-m-bd)' }];
 // the nominations still to supply, read from the cards (a supplied one is left out)
 function _invNominations() {
   const out = [];
@@ -10726,17 +10726,24 @@ function _invSummaryHtml(g, d) {
   const o = d.grades[g.key], over = o.unsold < 0;
   const robParts = d.barges.map(function(b) { return esc(b.name) + ' ' + _invMt(b[g.key]); }).join(' + ');
   const line = function(sign, label, val, note, cls) {
-    return '<tr class="' + (cls || '') + '"><td class="inv-sign">' + sign + '</td><td>' + label + (note ? '<div class="inv-note">' + note + '</div>' : '') + '</td><td class="n">' + val + '</td></tr>';
+    return '<tr class="' + (cls || '') + '"><td class="inv-sign">' + (sign ? '<span class="inv-op ' + ({ '+': 'plus', '−': 'minus', '=': 'eq' }[sign] || '') + '">' + sign + '</span>' : '') + '</td><td>' + label + (note ? '<div class="inv-note">' + note + '</div>' : '') + '</td><td class="n">' + val + '</td></tr>';
   };
   const range = o.soldMin < o.sold ? 'ranges at their maximum (at the minimums: ' + _invMt(o.soldMin) + ' sold, ' + _invMt(o.total - o.soldMin) + ' unsold)' : '';
   const hold = o.holdCount ? o.holdCount + ' on hold (' + _invMt(o.holdQty) + ' MT) included' : '';
-  return '<div class="card inv-card" data-inv-grade="' + g.key + '" style="border-top:3px solid ' + g.c + '">' +
-    '<div class="inv-grade" style="color:' + g.c + '">' + g.label + '</div>' +
+  // how much of the stock is sold: the bar (amber = sold, green = unsold; all red when oversold)
+  const soldPct = o.total > 0 ? o.sold / o.total * 100 : (o.sold > 0 ? 100 : 0), barPct = Math.min(100, Math.max(0, soldPct));
+  const pc = function(x) { return (Math.round(x * 10) / 10).toLocaleString('en-US') + '%'; };
+  const bar = (o.total > 0 || o.sold > 0)
+    ? '<div class="inv-bar' + (over ? ' bad' : '') + '" data-inv="' + g.key + '-bar" data-sold-pct="' + (Math.round(soldPct * 10) / 10) + '"><span class="inv-bar-sold" style="width:' + barPct.toFixed(2) + '%"></span><span class="inv-bar-free" style="width:' + (100 - barPct).toFixed(2) + '%"></span></div>' +
+      '<div class="inv-legend"><span><i class="inv-dot sold"></i>Sold ' + pc(soldPct) + ' of stock</span><span><i class="inv-dot ' + (over ? 'short' : 'free') + '"></i>' + (over ? 'Short ' + pc(soldPct - 100) : 'Unsold ' + pc(100 - soldPct)) + '</span></div>'
+    : '';
+  return '<div class="card inv-card' + (over ? ' is-over' : '') + '" data-inv-grade="' + g.key + '" style="--g:' + g.c + ';--g-lt:' + g.bg + ';--g-bd:' + g.bd + '">' +
+    '<div class="inv-card-head"><span class="inv-grade">' + g.label + '</span><span class="inv-status ' + (over ? 'bad' : 'ok') + '">' + (over ? 'OVERSOLD' : (o.unsold > 0 ? 'STOCK FREE' : 'FULLY SOLD')) + '</span></div>' +
     '<div class="inv-kpis">' +
-      '<div class="inv-kpi"><div class="inv-kpi-l">Total stock</div><div class="inv-kpi-v" data-inv="' + g.key + '-total">' + _invMt(o.total) + '</div><div class="inv-kpi-u">MT</div></div>' +
-      '<div class="inv-kpi"><div class="inv-kpi-l">Sold</div><div class="inv-kpi-v" data-inv="' + g.key + '-sold">' + _invMt(o.sold) + '</div><div class="inv-kpi-u">MT · ' + o.soldCount + ' nomination' + (o.soldCount !== 1 ? 's' : '') + '</div></div>' +
+      '<div class="inv-kpi inv-kpi-total"><div class="inv-kpi-l">Total stock</div><div class="inv-kpi-v" data-inv="' + g.key + '-total">' + _invMt(o.total) + '</div><div class="inv-kpi-u">MT</div></div>' +
+      '<div class="inv-kpi inv-kpi-sold"><div class="inv-kpi-l">Sold</div><div class="inv-kpi-v" data-inv="' + g.key + '-sold">' + _invMt(o.sold) + '</div><div class="inv-kpi-u">MT · ' + o.soldCount + ' nomination' + (o.soldCount !== 1 ? 's' : '') + '</div></div>' +
       '<div class="inv-kpi inv-kpi-main' + (over ? ' bad' : '') + '"><div class="inv-kpi-l">' + (over ? 'Oversold' : 'Unsold') + '</div><div class="inv-kpi-v" data-inv="' + g.key + '-unsold">' + _invMt(over ? -o.unsold : o.unsold) + '</div><div class="inv-kpi-u">MT' + (over ? ' short' : ' free to sell') + '</div></div>' +
-    '</div>' +
+    '</div>' + bar +
     '<table class="inv-calc"><tbody>' +
       line('', 'ROB on the barges', _invMt(o.rob), robParts || 'no barge', '') +
       line('+', 'Left on open deals', _invMt(o.dealLeft), o.deals + ' open deal' + (o.deals !== 1 ? 's' : '') + ': bought − lifted (BL)' + (o.scheduled > 0 ? ' · ' + _invMt(o.scheduled) + ' MT of it is scheduled to load' : ''), '') +
@@ -10761,26 +10768,26 @@ function renderInventory() {
   const tot = function(list, f) { return list.reduce(function(a, x) { return a + (Number(f(x)) || 0); }, 0); };
   let h = '<div class="inv-grid">' + _INV_GRADES.map(function(g) { return _invSummaryHtml(g, d); }).join('') + '</div>';
   // 1. ROB on the barges
-  h += '<div class="card inv-detail"><div class="inv-h">1 · ROB on the barges <span class="inv-hs">live ROB — opening figure less the supplies saved since</span></div>' +
-    (d.barges.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-rob-tbl"><thead><tr><th>Barge</th><th class="n">VLSFO MT</th><th class="n">LSMGO MT</th></tr></thead><tbody>' +
-      d.barges.map(function(b) { return '<tr><td>' + esc(b.name) + '</td><td class="n">' + _invMt(b.VLSFO) + '</td><td class="n">' + _invMt(b.LSMGO) + '</td></tr>'; }).join('') +
-      '<tr class="inv-total"><td>Total</td><td class="n">' + _invMt(d.grades.VLSFO.rob) + '</td><td class="n">' + _invMt(d.grades.LSMGO.rob) + '</td></tr></tbody></table></div>'
+  h += '<div class="card inv-detail inv-d-rob"><div class="inv-h"><span class="inv-num">1</span>ROB on the barges <span class="inv-hs">live ROB — opening figure less the supplies saved since</span></div>' +
+    (d.barges.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-rob-tbl"><thead><tr><th>Barge</th><th class="n inv-v">VLSFO MT</th><th class="n inv-m">LSMGO MT</th></tr></thead><tbody>' +
+      d.barges.map(function(b) { return '<tr><td>' + esc(b.name) + '</td><td class="n inv-v">' + _invMt(b.VLSFO) + '</td><td class="n inv-m">' + _invMt(b.LSMGO) + '</td></tr>'; }).join('') +
+      '<tr class="inv-total"><td>Total</td><td class="n inv-v">' + _invMt(d.grades.VLSFO.rob) + '</td><td class="n inv-m">' + _invMt(d.grades.LSMGO.rob) + '</td></tr></tbody></table></div>'
       : '<div class="inv-empty">No barge is set up (Barge Fleet).</div>') + '</div>';
   // 2. Left on open deals
-  h += '<div class="card inv-detail"><div class="inv-h">2 · Left on open deals <span class="inv-hs">quantity bought less what was lifted (BL quantity); closed deals are not counted</span></div>' +
+  h += '<div class="card inv-detail inv-d-deal"><div class="inv-h"><span class="inv-num">2</span>Left on open deals <span class="inv-hs">quantity bought less what was lifted (BL quantity); closed deals are not counted</span></div>' +
     (d.deals.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-deal-tbl"><thead><tr><th>Deal</th><th>Grade</th><th class="n">Bought MT</th><th class="n">Lifted MT</th><th class="n">Left MT</th><th class="n">Scheduled to load MT</th></tr></thead><tbody>' +
       d.deals.map(function(x) {
-        return '<tr><td>' + esc(x.supplier || 'Deal') + (x.ref ? ' <span class="inv-dim">' + esc(x.ref) + '</span>' : '') + (x.terminal ? '<div class="inv-note">' + esc(x.terminal) + '</div>' : '') + '</td><td>' + x.grade + '</td><td class="n">' + _invMt(x.bought) + '</td><td class="n">' + _invMt(x.lifted) + '<div class="inv-note">' + x.liftings + ' lifting' + (x.liftings !== 1 ? 's' : '') + '</div></td><td class="n"><b>' + _invMt(x.left) + '</b>' + (x.over > 0 ? '<div class="inv-note bad">' + _invMt(x.over) + ' over</div>' : '') + '</td><td class="n">' + (x.scheduled > 0 ? _invMt(x.scheduled) : '<span class="inv-dim">—</span>') + '</td></tr>';
+        return '<tr><td>' + esc(x.supplier || 'Deal') + (x.ref ? ' <span class="inv-dim">' + esc(x.ref) + '</span>' : '') + (x.terminal ? '<div class="inv-note">' + esc(x.terminal) + '</div>' : '') + '</td><td><span class="inv-chip ' + (x.grade === 'LSMGO' ? 'm' : 'v') + '">' + x.grade + '</span></td><td class="n">' + _invMt(x.bought) + '</td><td class="n">' + _invMt(x.lifted) + '<div class="inv-note">' + x.liftings + ' lifting' + (x.liftings !== 1 ? 's' : '') + '</div></td><td class="n"><b>' + _invMt(x.left) + '</b>' + (x.over > 0 ? '<div class="inv-note bad">' + _invMt(x.over) + ' over</div>' : '') + '</td><td class="n">' + (x.scheduled > 0 ? _invMt(x.scheduled) : '<span class="inv-dim">—</span>') + '</td></tr>';
       }).join('') +
       '<tr class="inv-total"><td colspan="4">Total left — VLSFO ' + _invMt(d.grades.VLSFO.dealLeft) + ' MT · LSMGO ' + _invMt(d.grades.LSMGO.dealLeft) + ' MT</td><td class="n"></td><td class="n"></td></tr></tbody></table></div>'
       : '<div class="inv-empty">No open deal (Loading Deals).</div>') + '</div>';
   // 3. Sold — nominations to supply
-  h += '<div class="card inv-detail"><div class="inv-h">3 · Sold — nominations to supply <span class="inv-hs">every nomination not yet supplied; a range counts at its maximum; ON HOLD counts</span></div>' +
-    (d.noms.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-nom-tbl"><thead><tr><th>#</th><th>Vessel</th><th>ETA</th><th>Barge</th><th class="n">VLSFO MT</th><th class="n">LSMGO MT</th></tr></thead><tbody>' +
+  h += '<div class="card inv-detail inv-d-sold"><div class="inv-h"><span class="inv-num">3</span>Sold — nominations to supply <span class="inv-hs">every nomination not yet supplied; a range counts at its maximum; ON HOLD counts</span></div>' +
+    (d.noms.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-nom-tbl"><thead><tr><th>#</th><th>Vessel</th><th>ETA</th><th>Barge</th><th class="n inv-v">VLSFO MT</th><th class="n inv-m">LSMGO MT</th></tr></thead><tbody>' +
       d.noms.map(function(n, i) {
-        return '<tr data-nu="' + esc(n.nomUid) + '"' + (n.hold ? ' class="inv-hold"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(n.name) + (n.hold ? ' <span class="inv-hold-tag">ON HOLD</span>' + (n.hold.reason ? '<div class="inv-note">' + esc(n.hold.reason) + '</div>' : '') : '') + '</td><td>' + (n.etaTxt ? esc(n.etaTxt) : (n.lc ? 'Laycan ' + esc(n.lc) : '<span class="inv-dim">—</span>')) + '</td><td>' + (n.barge ? esc(n.barge) : '<span class="inv-dim">Auto</span>') + '</td><td class="n">' + _invNomQty(n, 'VLSFO') + '</td><td class="n">' + _invNomQty(n, 'LSMGO') + '</td></tr>';
+        return '<tr data-nu="' + esc(n.nomUid) + '"' + (n.hold ? ' class="inv-hold"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(n.name) + (n.hold ? ' <span class="inv-hold-tag">ON HOLD</span>' + (n.hold.reason ? '<div class="inv-note">' + esc(n.hold.reason) + '</div>' : '') : '') + '</td><td>' + (n.etaTxt ? esc(n.etaTxt) : (n.lc ? 'Laycan ' + esc(n.lc) : '<span class="inv-dim">—</span>')) + '</td><td>' + (n.barge ? esc(n.barge) : '<span class="inv-dim">Auto</span>') + '</td><td class="n inv-v">' + _invNomQty(n, 'VLSFO') + '</td><td class="n inv-m">' + _invNomQty(n, 'LSMGO') + '</td></tr>';
       }).join('') +
-      '<tr class="inv-total"><td colspan="4">Total sold</td><td class="n">' + _invMt(d.grades.VLSFO.sold) + '</td><td class="n">' + _invMt(d.grades.LSMGO.sold) + '</td></tr></tbody></table></div>'
+      '<tr class="inv-total"><td colspan="4">Total sold</td><td class="n inv-v">' + _invMt(d.grades.VLSFO.sold) + '</td><td class="n inv-m">' + _invMt(d.grades.LSMGO.sold) + '</td></tr></tbody></table></div>'
       : '<div class="inv-empty">No nomination is waiting to be supplied — everything in stock is unsold.</div>') + '</div>';
   h += '<div class="inv-foot">Worked out ' + esc(fmt24(d.at)) + ' from the live ROB, Loading Deals and Vessel Nominations. What was already supplied is not taken off again — it has left the ROB. A loading is counted once: on its deal until it is marked Completed, then in the ROB once the reload is recorded on the barge. Barge buffers are not deducted.</div>';
   el.innerHTML = h;
@@ -29687,35 +29694,71 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 #dash-tr-card.is-min .tr-watch-head .chart-title{margin-bottom:0}
 /* Inventory page (Planning): sold / unsold */
 .inv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px}
-.inv-card{padding:16px 18px}
-.inv-grade{font-size:13px;font-weight:800;letter-spacing:.06em;margin-bottom:10px}
-.inv-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
-.inv-kpi{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:9px 10px;min-width:0}
+.inv-card{padding:0 18px 16px;overflow:hidden}
+#inv-body .inv-card{border-top:4px solid var(--g);background:linear-gradient(180deg,var(--g-lt) 0,var(--surface) 150px)}
+.inv-card.is-over{box-shadow:0 0 0 2px var(--red-bd)}
+.inv-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0 11px}
+.inv-grade{font-size:12px;font-weight:800;letter-spacing:.08em;color:#fff;background:var(--g);border-radius:999px;padding:4px 14px}
+.inv-status{font-size:9.5px;font-weight:800;letter-spacing:.07em;border-radius:999px;padding:3px 10px;border:1px solid}
+.inv-status.ok{color:var(--green);background:var(--green-lt);border-color:var(--green-bd)}
+.inv-status.bad{color:#fff;background:var(--red);border-color:var(--red)}
+.inv-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.inv-kpi{border:1px solid var(--border);border-left-width:4px;border-radius:10px;padding:9px 10px;min-width:0;background:var(--surface)}
 .inv-kpi-l{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--sub)}
 .inv-kpi-v{font-family:'DM Mono',monospace;font-size:19px;font-weight:600;color:var(--ink);line-height:1.25;overflow-wrap:anywhere}
 .inv-kpi-u{font-size:10px;color:var(--sub)}
+.inv-kpi-total{background:var(--g-lt);border-color:var(--g-bd);border-left-color:var(--g)}
+.inv-kpi-total .inv-kpi-l,.inv-kpi-total .inv-kpi-v{color:var(--g)}
+.inv-kpi-sold{background:var(--amber-lt);border-color:var(--amber-bd);border-left-color:var(--amber)}
+.inv-kpi-sold .inv-kpi-l,.inv-kpi-sold .inv-kpi-v{color:var(--amber)}
+.inv-kpi-main{background:var(--green);border-color:var(--green)}
+.inv-kpi-main .inv-kpi-l,.inv-kpi-main .inv-kpi-v,.inv-kpi-main .inv-kpi-u{color:#fff}
+.inv-kpi-main.bad{background:var(--red);border-color:var(--red)}
 @media (max-width:640px){.inv-kpis{grid-template-columns:1fr 1fr}.inv-kpi-main{grid-column:1/-1}.inv-kpi-v{font-size:17px}}
-.inv-kpi-main{background:var(--green-lt,#e9f7ef);border-color:var(--green,#1e9e61)}
-.inv-kpi-main .inv-kpi-v{color:var(--green,#1e9e61)}
-.inv-kpi-main.bad{background:#fdecec;border-color:#d64545}
-.inv-kpi-main.bad .inv-kpi-v{color:#c0392b}
+.inv-bar{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--surface2);border:1px solid var(--border)}
+.inv-bar-sold{background:var(--amber)}
+.inv-bar-free{background:var(--green)}
+.inv-bar.bad .inv-bar-sold{background:var(--red)}
+.inv-legend{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:10.5px;font-weight:600;color:var(--sub);margin:5px 1px 12px}
+.inv-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.inv-dot.sold{background:var(--amber)}
+.inv-dot.free{background:var(--green)}
+.inv-dot.short{background:var(--red)}
 .inv-calc{width:100%;border-collapse:collapse;font-size:12px}
-.inv-calc td{padding:5px 4px;border-bottom:1px solid var(--border);vertical-align:top;color:var(--text)}
+.inv-calc td{padding:6px 4px;border-bottom:1px solid var(--border);vertical-align:top;color:var(--text)}
 .inv-calc td.n{text-align:right;font-family:'DM Mono',monospace;white-space:nowrap}
-.inv-calc td.inv-sign{width:16px;font-family:'DM Mono',monospace;color:var(--sub);font-weight:700}
-.inv-calc tr.inv-sum td{border-bottom:2px solid var(--border);background:var(--surface2)}
-.inv-calc tr.inv-res td{color:var(--green,#1e9e61)}
-.inv-calc tr.inv-res.bad td{color:#c0392b}
+.inv-calc td.inv-sign{width:24px}
+.inv-op{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;font-family:'DM Mono',monospace;font-size:12px;font-weight:700;line-height:1}
+.inv-op.plus{color:var(--green);background:var(--green-lt)}
+.inv-op.minus{color:var(--amber);background:var(--amber-lt)}
+.inv-op.eq{color:var(--g);background:var(--g-lt)}
+.inv-calc tr.inv-sum td{border-bottom:2px solid var(--g-bd);background:var(--g-lt);color:var(--g)}
+.inv-calc tr.inv-gap td{background:var(--purple-lt)}
+.inv-calc tr.inv-res td{color:var(--green);background:var(--green-lt);border-bottom-color:var(--green-bd)}
+.inv-calc tr.inv-res .inv-op.eq{color:#fff;background:var(--green)}
+.inv-calc tr.inv-res.bad td{color:var(--red);background:var(--red-lt);border-bottom-color:var(--red-bd)}
+.inv-calc tr.inv-res.bad .inv-op.eq{background:var(--red)}
 .inv-note{font-size:10.5px;color:var(--sub);font-family:inherit;font-weight:400;white-space:normal}
-.inv-note.bad{color:#c0392b}
-.inv-detail{padding:14px 16px;margin-bottom:12px}
-.inv-h{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px}
-.inv-hs{font-size:11px;font-weight:400;color:var(--sub);margin-left:6px}
-.inv-total td{font-weight:700;background:var(--surface2)}
+.inv-note.bad{color:var(--red)}
+#inv-body .inv-detail{border-left:4px solid var(--d)}
+.inv-detail{padding:14px 16px;margin-bottom:12px;--d:var(--azure);--d-lt:var(--azure-lt);--d-bd:var(--azure-bd)}
+.inv-d-deal{--d:var(--purple);--d-lt:var(--purple-lt);--d-bd:var(--purple-bd)}
+.inv-d-sold{--d:var(--amber);--d-lt:var(--amber-lt);--d-bd:var(--amber-bd)}
+.inv-h{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.inv-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--d);color:#fff;font-size:11.5px;font-weight:800;flex:none}
+.inv-hs{font-size:11px;font-weight:400;color:var(--sub)}
+.inv-detail .deal-tbl thead th{background:var(--d-lt);color:var(--d);border-bottom:2px solid var(--d-bd)}
+.inv-detail .deal-tbl thead th.inv-v,.inv-detail .deal-tbl td.inv-v{color:var(--fuel-v)}
+.inv-detail .deal-tbl thead th.inv-m,.inv-detail .deal-tbl td.inv-m{color:var(--fuel-m)}
+.inv-detail .deal-tbl td.inv-v .inv-note,.inv-detail .deal-tbl td.inv-m .inv-note{color:var(--sub)}
+.inv-chip{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.05em;border-radius:999px;padding:2px 9px;border:1px solid}
+.inv-chip.v{color:var(--fuel-v);background:var(--fuel-v-lt);border-color:var(--fuel-v-bd)}
+.inv-chip.m{color:var(--fuel-m);background:var(--fuel-m-lt);border-color:var(--fuel-m-bd)}
+.inv-total td{font-weight:700;background:var(--d-lt)}
 .inv-dim{color:var(--muted)}
 .inv-empty{font-size:12px;color:var(--muted);padding:12px;text-align:center}
-.inv-hold td{background:#fdf3f3}
-.inv-hold-tag{font-size:9px;font-weight:800;letter-spacing:.05em;color:#fff;background:#c0392b;border-radius:4px;padding:1px 5px;vertical-align:middle}
+.inv-hold td{background:var(--red-lt)}
+.inv-hold-tag{font-size:9px;font-weight:800;letter-spacing:.05em;color:#fff;background:var(--red);border-radius:4px;padding:1px 5px;vertical-align:middle}
 .inv-foot{font-size:11px;color:var(--sub);margin:4px 2px 18px}
 </style>
 
