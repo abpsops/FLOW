@@ -242,7 +242,7 @@ async function _applyPulledRow(row, force) {
     if (!hadBase && !_isMarkedUnsynced() && ((_loadingRecords || []).length || (_loadingDeals || []).length)) {
       _adoptCloudLoadings(null);
       if (typeof renderLoadingList === 'function') renderLoadingList();
-      if (typeof _refreshDealsIfShown === 'function') _refreshDealsIfShown();
+      if (typeof _refreshDealsIfShown === 'function') _refreshDealsIfShown(); if (typeof _refreshInventoryIfShown === 'function') _refreshInventoryIfShown();
     }
     return false;
   }

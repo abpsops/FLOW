@@ -59,7 +59,7 @@ styles, body, pages, modals and the script blocks, in page order.
 | `welcome.html` | the welcome screen (paper boats) — includes `js/welcome.js` |
 | `login-gate.html` | the sign-in form |
 | `topbar.html`, `sidebar.html` | the header bar and the navigation |
-| `pages/*.html` | one file per page: dashboard, nominations, schedule, loading, timeline, bargefleet, availability, deals, reports, commandcenter, checklist, records, bargetracking, deliverylog, archives, trash, alerts, agents |
+| `pages/*.html` | one file per page: dashboard, nominations, schedule, loading, timeline, bargefleet, availability, inventory, deals, reports, commandcenter, checklist, records, bargetracking, deliverylog, archives, trash, alerts, agents |
 | `modal-edit-record.html` | Saved Records → Edit |
 | `modals-ops.html` | Bunker Message, ROB editor, typed confirmation, Reload quantity, BL quantity |
 | `modal-calling-instructions.html`, `modal-email.html`, `modal-monthly-report.html` | the other dialogs |
@@ -86,6 +86,7 @@ styles, body, pages, modals and the script blocks, in page order.
 | `sync-load.js` | sync warning / offline banners, pull-and-merge, first load |
 | `loadings.js` | Loading page: terminal loadings, durations, conflicts |
 | `deals.js` | Loading Deals: bulk purchases, BL quantity, drawdown |
+| `inventory.js` | Inventory (Planning): sold and unsold stock — barge ROB + open deals − nominations to supply |
 | `loading-report.js` | Monthly loading report (Excel / PDF): per supplier, per date, each lifting |
 | `barge-tracking.js` | Barge Tracking report uploads |
 | `state.js` | `captureCurrentState()` / `applyState()`, force push / pull |

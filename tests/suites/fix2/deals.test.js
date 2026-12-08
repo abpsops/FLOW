@@ -1,5 +1,5 @@
 /* Loading Deals: a bulk purchase (e.g. 40,000 MT) lifted a few thousand MT at a time.
-   • a deal added on the Loading Deals page (Reports) — KPIs and card
+   • a deal added on the Loading Deals page (Planning, after Loading) — KPIs and card
    • a loading scheduled on the Loading page links to it automatically (terminal match, else the
      oldest open deal of the grade with quantity free); shown as SCHEDULED / committed
    • Mark Completed asks for the quantity per BL (default: planned), which is what the deal loses:
@@ -235,9 +235,9 @@ const dealView = (p, id) => p.evaluate((id) => {
     const A = await openT(db, 'user-operator');
     const g = await A.page.evaluate(() => {
       let threw = null; try { showPage('simulator'); } catch (e) { threw = String(e); }
-      return { nav: !!document.getElementById('nav-simulator'), page: !!document.getElementById('page-simulator'), fn: typeof _simOpen, meta: !!PAGE_META.simulator, threw, navText: document.getElementById('sidebar').textContent.replace(/\s+/g, ' '), navDeals: !!document.getElementById('nav-deals'), dealsSection: document.getElementById('page-deals').dataset.section, reloadSafe: typeof _buildReloadSafe === 'function' && typeof _buildReloadSafe() === 'boolean' };
+      return { nav: !!document.getElementById('nav-simulator'), page: !!document.getElementById('page-simulator'), fn: typeof _simOpen, meta: !!PAGE_META.simulator, threw, navText: document.getElementById('sidebar').textContent.replace(/\s+/g, ' '), navDeals: !!document.getElementById('nav-deals'), dealsSection: document.getElementById('page-deals').dataset.section, dealsMeta: PAGE_META.deals.section, navPrev: document.getElementById('nav-deals').previousElementSibling.id, navGroup: (function() { for (let p = document.getElementById('nav-deals').previousElementSibling; p; p = p.previousElementSibling) if (p.classList.contains('sidebar-section-label')) return p.textContent.trim(); return ''; })(), reloadSafe: typeof _buildReloadSafe === 'function' && typeof _buildReloadSafe() === 'boolean' };
     });
-    check('D6 the What-if Planner is gone (no nav item, page, code or page meta); Loading Deals sits in the Reports section', !g.nav && !g.page && g.fn === 'undefined' && !g.meta && !/What-if/.test(g.navText) && g.navDeals && g.dealsSection === 'reports' && g.reloadSafe, g);
+    check('D6 the What-if Planner is gone (no nav item, page, code or page meta); Loading Deals sits in the Planning group, right after Loading', !g.nav && !g.page && g.fn === 'undefined' && !g.meta && !/What-if/.test(g.navText) && g.navDeals && g.dealsSection === 'planning' && g.dealsMeta === 'planning' && g.navPrev === 'nav-loading' && g.navGroup === 'Planning' && g.reloadSafe, g);
   });
 
   /* D7 — review findings: the form's pick, editing, update merges, dangling deals */
