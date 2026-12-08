@@ -1043,9 +1043,11 @@ async function _ciLoadDocxPreview() {
 // (paragraph / table) that runs past a page's bottom margin gets a page break before it,
 // and it is laid out again until every page fits — the same pages as in Word.
 const _CI_PDF_OPTS = { className: 'ci-docx', inWrapper: false, ignoreWidth: false, ignoreHeight: false, ignoreFonts: false,
-  breakPages: true, renderHeaders: true, renderFooters: true, renderFootnotes: true, useBase64URL: true };
+  breakPages: true, renderHeaders: true, renderFooters: true, renderFootnotes: true, useBase64URL: true, keepOrigin: true };
 async function _ciRenderDocxPages(docxLib, buf, box, breaks) {
   const doc = await docxLib.parseAsync(buf.slice(0), _CI_PDF_OPTS);
+  _ciDefaultParaStyle(doc);
+  _ciWordLineSpacing(doc);
   const body = doc.documentPart && doc.documentPart.body;
   const kids = (body && body.children) || [];
   const out = [];
@@ -1059,9 +1061,105 @@ async function _ciRenderDocxPages(docxLib, buf, box, breaks) {
   // Word hyphenates only when the document asks for it; the viewer hyphenates everything, and the
   // PDF drawing then split words without the hyphen ("anchori / ng") — so no hyphenation
   const st = document.createElement('style');
-  st.textContent = '.ci-docx,.ci-docx *{hyphens:manual!important;-webkit-hyphens:manual!important}';
+  st.textContent = '.ci-docx,.ci-docx *{hyphens:manual!important;-webkit-hyphens:manual!important}.ci-docx p{line-height:calc(var(--ci-single, 1.2) * 1)}';
   box.insertBefore(st, box.firstChild);
+  _ciPictureLinesRight(box);
+  _ciLineHeights(box);
   return Array.prototype.slice.call(box.querySelectorAll('section.ci-docx'));
+}
+// Word gives a paragraph that names no style the document's default paragraph style ("Normal":
+// Century in the GPS letters); the viewer only gives it that style's paragraph settings, and its
+// letters fall back to the document default (Calibri). Naming the default style on such
+// paragraphs gives them its font too, as in Word.
+function _ciDefaultParaStyle(doc) {
+  const styles = (doc.stylesPart && doc.stylesPart.styles) || [];
+  const def = styles.find(function(s) { return s && s.isDefault && s.target === 'p'; });
+  if (!def || !def.id) return;
+  const walk = function(list) {
+    (list || []).forEach(function(el) {
+      if (!el) return;
+      if (el.type === 'paragraph' && !el.styleName) el.styleName = def.id;
+      if (el.children) walk(el.children);
+    });
+  };
+  walk(doc.documentPart && doc.documentPart.body && doc.documentPart.body.children);
+}
+// Line spacing as Word has it. Word's "single" (and 1.15, double…) is that many times the FONT's
+// own line height — Century 1.2× its size, Tahoma 1.207×, Calibri 1.22×, Times New Roman 1.15× —
+// and an empty line is as tall as its paragraph mark's font. The viewer makes "single" 1.0× the
+// size and an empty line 1em, so the letter came out about a sixth shorter than in Word (and
+// Word's page 2 began later); "at least 12 pt" came out as the size plus 12 pt. So: "auto" spacing becomes a multiple of --ci-single (set per
+// paragraph from the fonts on it), and a top-level paragraph takes its mark's size (empty lines too).
+const _CI_SINGLE = { 'century': 1.2, 'century schoolbook': 1.2, 'tahoma': 1.207, 'verdana': 1.215, 'calibri': 1.221, 'calibri light': 1.221,
+  'cambria': 1.172, 'times new roman': 1.149, 'arial': 1.149, 'courier new': 1.133, 'segoe ui': 1.33, 'georgia': 1.136 };
+function _ciWordLineSpacing(doc) {
+  const seen = new Set();
+  const fix = function(o) {
+    if (!o || typeof o !== 'object' || seen.has(o)) return;
+    seen.add(o);
+    const lh = o['line-height'];
+    if (typeof lh === 'string' && /^\d+(\.\d+)?$/.test(lh)) o['line-height'] = 'calc(var(--ci-single, 1.2) * ' + lh + ')';
+    // "at least N pt": the line as usual, but never under N pt (the viewer added N pt to the size)
+    const al = typeof lh === 'string' && /^calc\(100% \+ ([\d.]+)pt\)$/.exec(lh);
+    if (al) o['line-height'] = 'max(calc(var(--ci-single, 1.2) * 1em), ' + al[1] + 'pt)';
+    Object.keys(o).forEach(function(k) { if (k !== 'parent') fix(o[k]); });
+  };
+  fix(doc.stylesPart && doc.stylesPart.styles);
+  const body = doc.documentPart && doc.documentPart.body;
+  fix(body && body.children);
+  // the paragraph mark's size of each top-level paragraph, from the file (the viewer drops it)
+  try {
+    const xbody = doc.documentPart._xmlDocument.getElementsByTagNameNS('*', 'body')[0];
+    const xk = Array.prototype.filter.call(xbody.children, function(e) { return e.localName === 'p' || e.localName === 'tbl'; });
+    const kids = (body && body.children) || [];
+    if (xk.length !== kids.length || Array.prototype.some.call(xbody.children, function(e) { return e.localName === 'sdt' || e.localName === 'altChunk'; })) return;
+    xk.forEach(function(x, i) {
+      if (x.localName !== 'p' || !kids[i] || kids[i].type !== 'paragraph') return;
+      const ppr = Array.prototype.find.call(x.children, function(e) { return e.localName === 'pPr'; });
+      const rpr = ppr && Array.prototype.find.call(ppr.children, function(e) { return e.localName === 'rPr'; });
+      const sz = rpr && Array.prototype.find.call(rpr.children, function(e) { return e.localName === 'sz'; });
+      const v = sz && parseInt(sz.getAttribute('w:val') || sz.getAttributeNS(sz.namespaceURI, 'val'), 10);
+      if (v > 0) { kids[i].cssStyle = kids[i].cssStyle || {}; kids[i].cssStyle['$data-ci-mark'] = String(v / 2); }
+    });
+  } catch (e) { /* no source XML: empty lines keep the viewer's height */ }
+}
+function _ciFirstFont(el) {
+  return String(getComputedStyle(el).fontFamily || '').split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase();
+}
+function _ciLineHeights(box) {
+  box.querySelectorAll('section.ci-docx article p').forEach(function(p) {
+    if (p.hasAttribute('data-ci-brk')) return;
+    // the paragraph mark is a letter of the paragraph's last line in Word: its size is the
+    // paragraph's own (the viewer left it at the style's size, which made 9 pt lines too tall)
+    const mark = parseFloat(p.getAttribute('data-ci-mark'));
+    if (mark > 0) p.style.fontSize = mark + 'pt';
+    let f = _CI_SINGLE[_ciFirstFont(p)] || 1.2;
+    p.querySelectorAll('span').forEach(function(sp) {
+      // a run of only spaces in a bigger font does not make its line taller in Word
+      if (!/\S/.test(sp.textContent || '')) { if (sp.textContent && !sp.children.length) sp.style.lineHeight = '0'; return; }
+      const k = _CI_SINGLE[_ciFirstFont(sp)];
+      if (k > f) f = k;
+    });
+    p.style.setProperty('--ci-single', String(f));
+    if (/\S/.test(p.textContent || '') || p.querySelector('img,svg,br,table')) return;
+    // an empty line: as tall as its paragraph mark's font, at this paragraph's spacing
+    const lh = parseFloat(getComputedStyle(p).lineHeight);
+    if (lh > 0) p.style.minHeight = lh + 'px';
+  });
+}
+// The letterhead logo sits on a line of its own, pushed to the right margin with a long run of
+// spaces (as in the GPS templates). That only lands at the margin with Word's exact space
+// widths; anywhere else the logo ends up mid-page or wraps. A line with just a picture and a
+// long run of spaces is drawn as the picture at the right margin, which is where Word puts it.
+function _ciPictureLinesRight(box) {
+  box.querySelectorAll('section.ci-docx article p').forEach(function(p) {
+    const txt = p.textContent || '';
+    if (/\S/.test(txt) || txt.length < 20 || !p.querySelector('img')) return;
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+    nodes.forEach(function(n) { n.nodeValue = ''; });
+    p.style.textAlign = 'right'; p.style.textIndent = '0';
+  });
 }
 // true when a canvas holds no mark (every sampled pixel near white)
 function _ciCanvasBlank(c) {
@@ -1108,10 +1206,12 @@ function _ciOverflowIndex(page) {
 // PDF would not look like the .docx. A font the device lacks is replaced, for the PDF only,
 // by a free look-alike with the same name: Century → URW Century Schoolbook, Calibri →
 // Carlito, Cambria → Caladea, Times New Roman → Tinos, Arial → Arimo, Courier New → Cousine
-// (the last five have exactly the same letter widths). A font the device has is used as is.
-const _CI_FS = function(pkg, id) {
+// (the last five have exactly the same letter widths), Tahoma → Open Sans drawn at 95% (then
+// its lines are as long as Tahoma's: measured on the Tahoma letter widths of a Word PDF, so the
+// lines break where Word breaks them). A font the device has is used as is.
+const _CI_FS = function(pkg, id, adj) {
   const b = 'https://cdn.jsdelivr.net/npm/@fontsource/' + pkg + '/files/' + id + '-latin-';
-  return [[b + '400-normal.woff2', '400', 'normal'], [b + '700-normal.woff2', '700', 'normal'], [b + '400-italic.woff2', '400', 'italic'], [b + '700-italic.woff2', '700', 'italic']];
+  return [[b + '400-normal.woff2', '400', 'normal', adj], [b + '700-normal.woff2', '700', 'normal', adj], [b + '400-italic.woff2', '400', 'italic', adj], [b + '700-italic.woff2', '700', 'italic', adj]];
 };
 const _CI_CENTURY = (function() {
   const b = 'https://cdn.jsdelivr.net/npm/century-schoolbook-l@1.0.0/fonts/CenturySchL-';
@@ -1124,16 +1224,19 @@ const _CI_FONT_SUBS = {
   'times new roman': _CI_FS('tinos@5.3.0', 'tinos'),
   'arial': _CI_FS('arimo@5.3.0', 'arimo'),
   'courier new': _CI_FS('cousine@5.3.0', 'cousine'),
+  'tahoma': _CI_FS('open-sans@5.3.1', 'open-sans', '95.1%'),
 };
+// FontFace descriptors of a look-alike (weight, style and, when its letters are wider, size-adjust)
+function _ciFaceDesc(f) { const d = { weight: f.weight, style: f.style }; if (f.adj) d.sizeAdjust = f.adj; return d; }
 const _ciFontDone = {}; // family (lower case) -> true once it is known to draw (the device's or ours)
-const _ciFontFaces = []; // the look-alikes loaded: { name, buf, weight, style }
+const _ciFontFaces = []; // the look-alikes loaded: { name, buf, weight, style, adj }
 // html2canvas lays the page out again in a copy of the document (an iframe): the look-alikes
 // have to be in that copy too, or the letters are placed for one font and drawn in another
 async function _ciFontsIntoClone(doc) {
   const win = doc && doc.defaultView;
   if (!win || !win.FontFace || !doc.fonts || !_ciFontFaces.length) return;
   await Promise.all(_ciFontFaces.map(async function(f) {
-    try { const face = new win.FontFace(f.name, f.buf.slice(0), { weight: f.weight, style: f.style }); await face.load(); doc.fonts.add(face); } catch (e) {}
+    try { const face = new win.FontFace(f.name, f.buf.slice(0), _ciFaceDesc(f)); await face.load(); doc.fonts.add(face); } catch (e) {}
   }));
 }
 function _ciFontOnDevice(fam) {
@@ -1163,9 +1266,10 @@ async function _ciLoadMissingFonts(box) {
       try {
         const r = await fetch(f[0]); if (!r.ok) return;
         const buf = await r.arrayBuffer();
-        const face = new FontFace(want[key], buf.slice(0), { weight: f[1], style: f[2] });
+        const rec = { name: want[key], buf: buf, weight: f[1], style: f[2], adj: f[3] || null };
+        const face = new FontFace(want[key], buf.slice(0), _ciFaceDesc(rec));
         await face.load(); document.fonts.add(face); added = true;
-        _ciFontFaces.push({ name: want[key], buf: buf, weight: f[1], style: f[2] });
+        _ciFontFaces.push(rec);
       } catch (e) { /* offline: the device's own fallback is used */ }
     }));
   }
@@ -1259,7 +1363,7 @@ async function _ciDocxToPdfBlob(docxBlob) {
       }
     }
     // which version of this PDF maker made the file (File → Properties → Application)
-    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r5 (page 2 after Note 3, no hyphenation, no blank page, look-alike fonts)' }); } catch (e) {}
+    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r6 (page 2 after Note 3, no hyphenation, no blank page, look-alike fonts incl. Tahoma, template fonts kept, logo at the right margin)' }); } catch (e) {}
     return pdf.output('blob');
   } finally {
     box.remove();

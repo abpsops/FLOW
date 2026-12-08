@@ -119,7 +119,7 @@ async function templateB64(body) {
         let txt = ''; for (let i = 0; i < pb.length; i++) txt += String.fromCharCode(pb[i]);
         let b64out = ''; for (let i = 0; i < pb.length; i += 0x8000) b64out += String.fromCharCode.apply(null, pb.subarray(i, i + 0x8000));
         return { shown, label: btn.textContent.trim(), names: saved.map(x => x.name), sameDocx, xmlEdit: /Best regards from the ops desk/.test(xml) && /1F4E79/.test(xml) && /ELANDRA SEA/.test(xml),
-          head: txt.slice(0, 5), rev: /\/Creator \(FLOW Calling Instructions PDF r5/.test(txt), pages: (txt.match(/\/Type \/Page\b/g) || []).length, images: (txt.match(/\/Subtype \/Image/g) || []).length,
+          head: txt.slice(0, 5), rev: /\/Creator \(FLOW Calling Instructions PDF r6/.test(txt), pages: (txt.match(/\/Type \/Page\b/g) || []).length, images: (txt.match(/\/Subtype \/Image/g) || []).length,
           media: (txt.match(/\/MediaBox \[([^\]]+)\]/) || [])[1] || '', err: (document.getElementById('ci-modal-error') || {}).textContent || '', pdfB64: btoa(b64out) };
       } finally { _flowSaveOrShareBlob = orig; }
     }, b64);
