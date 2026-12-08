@@ -66,7 +66,8 @@ html[data-skin="harbour"]{
 
 /* ── 2. TYPE ───────────────────────────────────────────────────────── */
 html[data-skin="harbour"] body{background:#EEF2F7;color:var(--text);font-family:var(--font-ui);font-size:13.5px}
-html[data-skin="harbour"] body *{font-family:inherit}
+/* not inside a Word letter drawn for a PDF (.ci-docx): it keeps the template's own fonts (Century, Tahoma…); :where keeps the specificity as it was */
+html[data-skin="harbour"] body *:where(:not(.ci-docx, .ci-docx *)){font-family:inherit}
 html[data-skin="harbour"] [style*="DM Sans"]{font-family:var(--font-ui)!important}
 html[data-skin="harbour"] :is([style*="DM Mono"],[style*="DM+Mono"],[style*="monospace"],.kpi-value,.kpi-chip-value,.sync-msg,.vcard-num,.etc-prev,.formula-strip,.tmi span,.rbv,.sno,.lc-rng,.rec-meta,.activity-time,.aq-tag,.data-tbl .num,.data-tbl .mono,.scard span,#live-clock-time,#live-clock-date,pre,code){
   font-family:var(--font-num)!important;font-variant-numeric:tabular-nums;
