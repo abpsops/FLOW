@@ -98,7 +98,7 @@ styles, body, pages, modals and the script blocks, in page order.
 | `import-parser.js` | nomination text parser and the IMO / MMSI rules |
 | `import-nomination.js` | Import Nomination panel (paste / drop / OCR → review → add) |
 | `planner.js` | `planSchedule()` and `calculate()` |
-| `command-center.js` | Command Center wallboard |
+| `command-center.js` | Terminal Ops wallboard (page id `commandcenter`; was "Command Center") |
 | `barge-timeline.js` | barge timelines, Free Windows, the stock projection |
 | `reload-planner.js` | stock forecast / reload planner, reload alerts, Plan this loading |
 | `barge-blocks.js` | Unavailable blocks |
