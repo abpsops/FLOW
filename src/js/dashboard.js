@@ -493,6 +493,16 @@ function renderDashActivity(records, vessels) {
   const el = document.getElementById('dash-activity-feed');
   if (!el) return;
   const items = [];
+  // Supplies ON HOLD first: they are waiting on someone
+  Array.from(document.querySelectorAll('#vc .vcard[id^="vessel-"]')).map(function(card) {
+    const h = _holdOk(card._hold); if (!h) return null;
+    const cid = card.id.replace('vessel-', '');
+    return { h: h, cid: cid, name: (document.getElementById('v' + cid + '-name') || {}).value || 'Vessel', eta: _cardEtaTxt(cid) || 'TBD' };
+  }).filter(Boolean).sort(function(a, b) { return a.h.at - b.h.at; }).forEach(function(x) {
+    const d = new Date(x.h.at);
+    items.push({ color: 'var(--red)', hold: true, title: 'Supply ON HOLD — ' + x.name, detail: (x.h.reason ? x.h.reason + ' · ' : '') + 'ETA ' + x.eta + ' · held since ' + fmt24(d),
+      time: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }), onclick: `showPage('nominations');_holdGoCard('${escJs(x.cid)}')` });
+  });
   // Upcoming/active Loading operations — shown first since they're the
   // most time-sensitive item on this feed (terminal occupancy affects
   // how other supply gets planned).
@@ -582,7 +592,7 @@ function renderDashActivity(records, vessels) {
   // title/detail/time are plain text built from cloud data (vessel, barge,
   // terminal, surveyor names) — escape them here, once, at the sink.
   el.innerHTML = items.slice(0,10).map(i =>
-    `<div class="activity-item" ${i.onclick ? `style="cursor:pointer" onclick="${i.onclick}"` : ''}>
+    `<div class="activity-item${i.hold ? ' is-hold' : ''}" ${i.onclick ? `style="cursor:pointer" onclick="${i.onclick}"` : ''}>
       <div class="activity-dot" style="background:${i.color}"></div>
       <div class="activity-content">
         <div class="activity-title">${esc(i.title)}</div>

@@ -1056,6 +1056,11 @@ async function _ciRenderDocxPages(docxLib, buf, box, breaks) {
   });
   if (body) body.children = out;
   await docxLib.renderDocument(doc, box, box, _CI_PDF_OPTS);
+  // Word hyphenates only when the document asks for it; the viewer hyphenates everything, and the
+  // PDF drawing then split words without the hyphen ("anchori / ng") — so no hyphenation
+  const st = document.createElement('style');
+  st.textContent = '.ci-docx,.ci-docx *{hyphens:manual!important;-webkit-hyphens:manual!important}';
+  box.insertBefore(st, box.firstChild);
   return Array.prototype.slice.call(box.querySelectorAll('section.ci-docx'));
 }
 // true when a canvas holds no mark (every sampled pixel near white)
@@ -1167,18 +1172,40 @@ async function _ciLoadMissingFonts(box) {
   return added;
 }
 // lays the document out in box, page by page as Word does; returns the page elements
+// The letter's page 2 starts right after "Note 3" (as the GPS letters are laid out): when Note 3
+// is on page 1, the first block with text after it gets a page break before it — unless a page
+// break is there already. -1 when the letter has no Note 3 on page 1 (or nothing after it).
+function _ciAfterNote3Index(pages) {
+  const blocks = [];
+  pages.forEach(function(pg, pi) { pg.querySelectorAll(':scope > article > *').forEach(function(b) { blocks.push({ b: b, pi: pi }); }); });
+  const n3 = blocks.findIndex(function(x) { return /^\s*Note\s*3\s*[:.\-]/i.test(x.b.textContent || ''); });
+  if (n3 < 0 || blocks[n3].pi !== 0) return -1; // only when Note 3 is on page 1 (a longer letter flows on as it is)
+  for (let k = n3 + 1; k < blocks.length; k++) {
+    if (!_ciHasInk(blocks[k].b)) continue;
+    if (blocks[k].pi !== blocks[n3].pi) return -1; // already on the next page
+    const m = blocks[k].b.hasAttribute('data-ci-i') ? blocks[k].b : blocks[k].b.querySelector('[data-ci-i]');
+    return m ? parseInt(m.getAttribute('data-ci-i'), 10) : -1;
+  }
+  return -1;
+}
 async function _ciLayoutDocx(docxLib, buf, box) {
   const breaks = new Set();
   let pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
   if (await _ciLoadMissingFonts(box)) pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
   if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
-  for (let guard = 0; guard < 400; guard++) {
-    let idx = -1;
-    for (let i = 0; i < pages.length && idx < 0; i++) { const k = _ciOverflowIndex(pages[i]); if (k >= 0 && !breaks.has(k)) idx = k; }
-    if (idx < 0) break;
-    breaks.add(idx);
-    pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
-  }
+  const flow = async function() {
+    for (let guard = 0; guard < 400; guard++) {
+      let idx = -1;
+      for (let i = 0; i < pages.length && idx < 0; i++) { const k = _ciOverflowIndex(pages[i]); if (k >= 0 && !breaks.has(k)) idx = k; }
+      if (idx < 0) break;
+      breaks.add(idx);
+      pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
+    }
+  };
+  await flow();
+  // laid out as Word would; then page 1 ends after Note 3 when Note 3 is on it
+  const n3 = _ciAfterNote3Index(pages);
+  if (n3 >= 0 && !breaks.has(n3)) { breaks.add(n3); pages = await _ciRenderDocxPages(docxLib, buf, box, breaks); await flow(); }
   return pages;
 }
 async function _ciDocxToPdfBlob(docxBlob) {
@@ -1232,7 +1259,7 @@ async function _ciDocxToPdfBlob(docxBlob) {
       }
     }
     // which version of this PDF maker made the file (File → Properties → Application)
-    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r4 (page flow, no blank page or strip, look-alike fonts)' }); } catch (e) {}
+    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r5 (page 2 after Note 3, no hyphenation, no blank page, look-alike fonts)' }); } catch (e) {}
     return pdf.output('blob');
   } finally {
     box.remove();

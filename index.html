@@ -5738,6 +5738,16 @@ function renderDashActivity(records, vessels) {
   const el = document.getElementById('dash-activity-feed');
   if (!el) return;
   const items = [];
+  // Supplies ON HOLD first: they are waiting on someone
+  Array.from(document.querySelectorAll('#vc .vcard[id^="vessel-"]')).map(function(card) {
+    const h = _holdOk(card._hold); if (!h) return null;
+    const cid = card.id.replace('vessel-', '');
+    return { h: h, cid: cid, name: (document.getElementById('v' + cid + '-name') || {}).value || 'Vessel', eta: _cardEtaTxt(cid) || 'TBD' };
+  }).filter(Boolean).sort(function(a, b) { return a.h.at - b.h.at; }).forEach(function(x) {
+    const d = new Date(x.h.at);
+    items.push({ color: 'var(--red)', hold: true, title: 'Supply ON HOLD — ' + x.name, detail: (x.h.reason ? x.h.reason + ' · ' : '') + 'ETA ' + x.eta + ' · held since ' + fmt24(d),
+      time: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }), onclick: `showPage('nominations');_holdGoCard('${escJs(x.cid)}')` });
+  });
   // Upcoming/active Loading operations — shown first since they're the
   // most time-sensitive item on this feed (terminal occupancy affects
   // how other supply gets planned).
@@ -5827,7 +5837,7 @@ function renderDashActivity(records, vessels) {
   // title/detail/time are plain text built from cloud data (vessel, barge,
   // terminal, surveyor names) — escape them here, once, at the sink.
   el.innerHTML = items.slice(0,10).map(i =>
-    `<div class="activity-item" ${i.onclick ? `style="cursor:pointer" onclick="${i.onclick}"` : ''}>
+    `<div class="activity-item${i.hold ? ' is-hold' : ''}" ${i.onclick ? `style="cursor:pointer" onclick="${i.onclick}"` : ''}>
       <div class="activity-dot" style="background:${i.color}"></div>
       <div class="activity-content">
         <div class="activity-title">${esc(i.title)}</div>
@@ -11511,7 +11521,7 @@ function disconnectSync() {}
    leaves out on purpose when it is cleared (qtyMin…, etaWin, sts, mmsi), saves
    exactly as the card says. A new field goes into its list in the build that
    starts writing it. */
-const _VESSEL_KEYS = ['nomUid', 'name', 'imo', 'mmsi', 'area', 'type', 'qty', 'mgo', 'qtyMin', 'qtyMax', 'mgoMin', 'mgoMax', 'spec', 'agent', 'manifold', 'remarks', 'lc', 'eta', 'etaWin', 'paq', 'bargeId', 'refuelChk', 'rfv', 'rfm', 'rfvr', 'rfmr', 'sts', 'lcOnly', 'dealDate', 'dupOk', 'mergedFrom', 'seqNo'];
+const _VESSEL_KEYS = ['nomUid', 'name', 'imo', 'mmsi', 'area', 'type', 'qty', 'mgo', 'qtyMin', 'qtyMax', 'mgoMin', 'mgoMax', 'spec', 'agent', 'manifold', 'remarks', 'lc', 'eta', 'etaWin', 'paq', 'bargeId', 'refuelChk', 'rfv', 'rfm', 'rfvr', 'rfmr', 'sts', 'lcOnly', 'dealDate', 'dupOk', 'mergedFrom', 'seqNo', 'hold'];
 // buf: legacy single buffer (read as vbuf/mbuf); _robBakedAt, receivedV/M: retired; _robGuardApplied: applyState's marker.
 const _BARGE_KEYS = ['id', 'name', 'vcap', 'mcap', 'vrob', 'mrob', 'vbuf', 'mbuf', 'vtph', 'mtph', 'vrfr', 'mrfr', 'color', 'email', 'buf', '_robBakedAt', 'receivedV', 'receivedM', '_robGuardApplied'];
 function _newerBuildFields(def, known) {
@@ -14955,7 +14965,44 @@ function _dealDateYmd(v) {
   const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10), dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? s : ''; // a real day (no 31 Feb)
 }
-// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom, seqNo — each only when set.
+/* ─── Supply ON HOLD ───
+   "⏸ Hold" on a nomination card puts its supply on hold (an optional reason is asked):
+   it keeps its place in the schedule, the card and its calendar ticket turn red, and it is
+   listed first in the dashboard's Operational Activity. "▶ Release" takes it off hold.
+   Saved with the nomination (hold: { at, reason }), so every device sees it. */
+function _holdOk(h) { return h && typeof h === 'object' && Number(h.at) > 0 ? { at: Number(h.at), reason: String(h.reason || '').slice(0, 120) } : null; }
+function _holdLookup() { const m = {}; document.querySelectorAll('.vcard[id^="vessel-"]').forEach(function(c) { const h = _holdOk(c._hold); if (h && c.dataset.nomUid) m[c.dataset.nomUid] = h; }); return m; }
+// a schedule item's hold: the card's (live), else what the schedule was planned with
+function _holdOf(map, item) { if (!item) return null; if (item.nomUid && Object.prototype.hasOwnProperty.call(map, item.nomUid)) return map[item.nomUid]; return item.nomUid && document.querySelector('.vcard[data-nom-uid="' + (window.CSS && CSS.escape ? CSS.escape(item.nomUid) : item.nomUid) + '"]') ? null : _holdOk(item.onHold); }
+function _holdTxt(h) { return h ? 'ON HOLD' + (h.reason ? ' — ' + h.reason : '') + ' (since ' + fmt24(new Date(h.at)) + ')' : ''; }
+function _holdRenderCard(id) {
+  const card = document.getElementById('vessel-' + id); if (!card) return;
+  const h = _holdOk(card._hold), btn = document.getElementById('v' + id + '-hold-btn'), note = document.getElementById('v' + id + '-holdnote');
+  card.classList.toggle('is-held', !!h);
+  if (btn) { btn.textContent = h ? '▶ Release' : '⏸ Hold'; btn.classList.toggle('on', !!h); btn.title = h ? 'Take this supply off hold' : 'Put this supply on hold (it keeps its place in the schedule, shown red)'; }
+  if (note) { note.hidden = !h; note.textContent = _holdTxt(h); }
+}
+function _holdGoCard(id) { const c = document.getElementById('vessel-' + id); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(function() { c.classList.remove('flash'); }, 1500); } }
+function toggleHold(id) {
+  if (typeof isTrader === 'function' && isTrader()) return;
+  const card = document.getElementById('vessel-' + id); if (!card) return;
+  const name = (document.getElementById('v' + id + '-name') || {}).value || 'this vessel';
+  if (_holdOk(card._hold)) {
+    if (!confirm('Release ' + name + ' from hold?')) return;
+    card._hold = null;
+  } else {
+    const r = prompt('Put ' + name + ' ON HOLD — it keeps its place in the schedule, shown red.\nReason (optional):', '');
+    if (r === null) return;
+    card._hold = { at: Date.now(), reason: String(r).trim().slice(0, 120) };
+  }
+  _holdRenderCard(id);
+  const h = _holdOk(card._hold), nu = card.dataset.nomUid;
+  (_lastSched || []).forEach(function(it) { if (nu && it.nomUid === nu) { if (h) it.onHold = h; else delete it.onHold; } });
+  if (typeof saveSharedState === 'function') saveSharedState();
+  if (typeof refreshAllModules === 'function') { try { refreshAllModules(); } catch (e) {} }
+  if (typeof showToast === 'function') showToast(h ? name + ' is ON HOLD' + (h.reason ? ' — ' + h.reason : '') + '.' : name + ' released from hold.', h ? 'warning' : 'success', 6000);
+}
+// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom, seqNo, hold — each only when set.
 function _cardExtraFields(id) {
   const out = {}, card = document.getElementById('vessel-' + id);
   const dd = _dealDateYmd((document.getElementById('v' + id + '-dealdate') || {}).value);
@@ -14963,6 +15010,7 @@ function _cardExtraFields(id) {
   if (card && Array.isArray(card._dupOk) && card._dupOk.length) out.dupOk = card._dupOk.slice();
   if (card && Array.isArray(card._mergedFrom) && card._mergedFrom.length) out.mergedFrom = _deepClone(card._mergedFrom);
   if (card && _seqNoOf(card._seqNo)) out.seqNo = _seqNoOf(card._seqNo);
+  if (card && _holdOk(card._hold)) out.hold = _holdOk(card._hold);
   return out;
 }
 // The Deal Done Date of a nomination (by nomUid, else by name) — '' when none.
@@ -16481,6 +16529,7 @@ function addVessel(def = {}) {
   // Duplicates page: the cards this one was confirmed to be a separate call from, and the cards merged into it
   c._dupOk = Array.isArray(def.dupOk) ? def.dupOk.filter(function(x) { return typeof x === 'string' && x; }) : [];
   c._mergedFrom = Array.isArray(def.mergedFrom) ? _deepClone(def.mergedFrom).filter(_isPlainObj) : [];
+  c._hold = _holdOk(def.hold); // supply ON HOLD: { at, reason } or null
   c._seqNo = _seqNoOf(def.seqNo); // supply order set by hand on the schedule (No.), 0 = automatic
   if (sts) c.setAttribute('data-sts', '1');
   // Every field value below is user/sync data — esc() it (see esc() header).
@@ -16488,6 +16537,7 @@ function addVessel(def = {}) {
   <div class="vcard-hdr">
     <div class="vhdr-l"><span class="vnum">VESSEL ${String(id).padStart(2,'0')}</span><span class="vid-badge" id="v${id}-idbadge"></span><label class="sts-chk" title="Tick if this nomination is a ship-to-ship (STS) supply"><input type="checkbox" id="v${id}-sts" ${sts ? 'checked' : ''} onchange="toggleSts(${id})" aria-label="STS operation">STS</label><label class="sts-chk" title="Tick to supply this vessel only once its laycan opens — an early arrival waits for the laycan"><input type="checkbox" id="v${id}-lconly" ${lcOnly ? 'checked' : ''} onchange="toggleLcOnly(${id})" aria-label="Supply within laycan only">Laycan only</label></div>
     <div style="display:flex;gap:6px;align-items:center">
+      <button class="vhold-btn" id="v${id}-hold-btn" onclick="toggleHold(${id})" title="Put this supply on hold (it keeps its place in the schedule, shown red) / release it">⏸ Hold</button>
       <button class="send-email-btn" id="v${id}-send-email-btn" onclick="sendNominationEmailForCard(${id})">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
         Send Nomination Email
@@ -16500,7 +16550,7 @@ function addVessel(def = {}) {
     </div>
   </div>
   <div class="g4 mb10 vrow-ids">
-    <div class="field vname-field"><label>Vessel Name</label><input type="text" id="v${id}-name" value="${esc(name)}" oninput="clearTimeout(upd._t);upd._t=setTimeout(saveSharedState,1500);clearTimeout(window._trBanner${id});window._trBanner${id}=setTimeout(function(){renderVesselTrackRecordBanner('v${id}-name','v${id}-track-record');_trImoSuggest(${id},true)},400);_vidRender(${id});_vidSyncAlertsSoon();_trSyncAlertsSoon()"><div id="v${id}-track-record"></div><div class="dup-merged" id="v${id}-merged"></div></div>
+    <div class="field vname-field"><label>Vessel Name</label><input type="text" id="v${id}-name" value="${esc(name)}" oninput="clearTimeout(upd._t);upd._t=setTimeout(saveSharedState,1500);clearTimeout(window._trBanner${id});window._trBanner${id}=setTimeout(function(){renderVesselTrackRecordBanner('v${id}-name','v${id}-track-record');_trImoSuggest(${id},true)},400);_vidRender(${id});_vidSyncAlertsSoon();_trSyncAlertsSoon()"><div id="v${id}-track-record"></div><div class="dup-merged" id="v${id}-merged"></div><div class="vhold-note" id="v${id}-holdnote" hidden></div></div>
     <div class="field vid-field" role="group" aria-labelledby="v${id}-ids-lbl">
       <label id="v${id}-ids-lbl" for="v${id}-imo" title="At least one of the two is required">IMO Number / MMSI <span class="vid-req" aria-hidden="true">*</span><span class="vid-sub"> — at least one</span></label>
       <div class="vid-pair">
@@ -16625,6 +16675,7 @@ function addVessel(def = {}) {
   _qtyHints(id);
   _vidRender(id); // IMO / MMSI state, header badge, look-up links
   _dupRenderMergedNote(id);
+  _holdRenderCard(id);
   if (lc || eta) upd(id);
   populateBargeDropdowns();
   // Show the track record immediately for a restored/existing nomination
@@ -16729,7 +16780,7 @@ function getVessels(quiet) {
     const sts     = _cardSts(id);
     out.push({id, name, sts, lc, eta, effectiveETA, vq, mq, type, spec, agent, mani, area, isDelayed, isEarly, noFirmETA, paq, bargeId, lcOnly, held,
               refuel: refuelChk && (rfv>0||rfm>0), rfv, rfm, rfvr, rfmr, nomUid, imo, mmsi, remarks, etaWin, winHrs,
-              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null, seqNo: _seqNoOf(c._seqNo)});
+              vqMin: vqP && vqP.min != null ? vqP.min : null, mqMin: mqP && mqP.min != null ? mqP.min : null, seqNo: _seqNoOf(c._seqNo), onHold: _holdOk(c._hold)});
   });
   return out;
 }
@@ -16939,7 +16990,7 @@ function planSchedule(inp) {
     // Time-frame ETA rides along on the item (only when set): eta = frame start.
     if (v.sts) rangeF.sts = true;          // ship-to-ship supply — rides along for display only
     if (v.etaWin) { rangeF.etaWin = v.etaWin; rangeF.supplyHrs = P.hoseHrs + Math.max(v.vq / (barge.vtph || 300), v.mq / (barge.mtph || 100)); }
-    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}, v.seqNo > 0 ? { manualNo: true } : {}));
+    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}, v.seqNo > 0 ? { manualNo: true } : {}, v.onHold ? { onHold: v.onHold } : {}));
     bs.rv=rva; bs.rm=rma;
     totV+=sv; totM+=sm;
   }
@@ -17268,7 +17319,7 @@ function switchBargeTbl(bid) {
 }
 
 function buildVoyRows(items) {
-  const cmapV = _bargeColorMap(), stsL = _stsLookup();
+  const cmapV = _bargeColorMap(), stsL = _stsLookup(), holdL = _holdLookup();
   if (!items || !items.length) return '<tr><td colspan="17" style="text-align:center;padding:24px;color:var(--muted);font-size:13px">No vessels scheduled. Add vessel nominations and generate the schedule.</td></tr>';
   return items.map((item,idx) => {
     const nomV_ = (item.nomVQ !== undefined && item.nomVQ !== null) ? item.nomVQ : item.vQ;
@@ -17283,7 +17334,8 @@ function buildVoyRows(items) {
     const displayNo = idx + 1; // Re-number from 1 after filtering
     const st = (item.noFirmETA
       ? '<span class="stag" style="background:var(--purple-lt);color:var(--purple);border:1px solid var(--purple-bd)">No Firm ETA</span>'
-      : item.isDelayed?'<span class="stag st-dl">Delayed</span>':item.isEarly?'<span class="stag st-early">Before Laycan</span>' + _holdBtn(item):item.held?'<span class="stag st-ok" title="Laycan only: the vessel arrives early and is supplied once the laycan opens">On Laycan · held</span>':'<span class="stag st-ok">On Laycan</span>') + completedBadge;
+      : item.isDelayed?'<span class="stag st-dl">Delayed</span>':item.isEarly?'<span class="stag st-early">Before Laycan</span>' + _holdBtn(item):item.held?'<span class="stag st-ok" title="Laycan only: the vessel arrives early and is supplied once the laycan opens">On Laycan · held</span>':'<span class="stag st-ok">On Laycan</span>') + completedBadge
+      + (_holdOf(holdL, item) ? '<span class="stag st-onhold" title="' + esc(_holdTxt(_holdOf(holdL, item))) + '">ON HOLD</span>' : '');
     const seqStyle = seq.type === 'arrival'
       ? 'background:var(--green-lt);color:var(--green);border:1px solid var(--green-bd)'
       : 'background:var(--azure-lt);color:var(--azure);border:1px solid var(--azure-bd)';
@@ -25346,7 +25398,7 @@ function shiftWeekCal(days) {
 
 function renderWeekCalendar(offsetDays) {
   _calWeekOffset = offsetDays;
-  const stsL = _stsLookup();
+  const stsL = _stsLookup(), holdL = _holdLookup();
   const el = document.getElementById('week-calendar');
   if (!el) return;
 
@@ -25594,6 +25646,7 @@ function renderWeekCalendar(offsetDays) {
             const barge = item.bargeLabel || '';
             const hasSno = item.sno !== undefined && item.sno !== null;
             const calBst = barge ? _bargeStyle(barge, calMap) : '';
+            const hold = _holdOf(holdL, item);
             return `<div ${calBst ? 'data-bc="1" data-bgn="' + esc(String(barge).trim()) + '"' : ''} style="${calBst}${calBst ? ';' : ''}
               background:var(--bg);
               border:1px solid var(--border);
@@ -25604,13 +25657,15 @@ function renderWeekCalendar(offsetDays) {
               box-sizing:border-box;
               ${hasSno?'cursor:pointer':'cursor:default'};
               transition:border-color .12s, transform .12s;
-            " class="${hasSno?'cal-ticket-clickable ':''}cal-vcard${_stsOf(stsL, item) ? ' is-sts' : ''}"${item.nomUid ? ` data-nu="${esc(item.nomUid)}"` : ''} ${hasSno?`onclick="_globalSearchGoSchedule('${escJs(String(item.sno))}')"`:''} title="${esc(item.name)}&#10;ETA: ${(item.etaWin && _etaFrame(item.etaWin)) ? etaTime + ' ' + _etaFrameHours(item.etaWin) + ' (time frame)' : etaTime}${etcDisplay?'&#10;ETC: '+etcDisplay:''}&#10;VLSFO: ${esc(_nomQtyTxt(item,'V',calNomV))} MT | MGO: ${esc(_nomQtyTxt(item,'M',calNomM))} MT${loc?'&#10;'+esc(loc):''}${barge?'&#10;'+esc(barge):''}${hasSno?'&#10;Click to open in Schedule':''}">
+            " class="${hasSno?'cal-ticket-clickable ':''}cal-vcard${_stsOf(stsL, item) ? ' is-sts' : ''}${hold ? ' is-hold' : ''}"${item.nomUid ? ` data-nu="${esc(item.nomUid)}"` : ''} ${hasSno?`onclick="_globalSearchGoSchedule('${escJs(String(item.sno))}')"`:''} title="${esc(item.name)}&#10;ETA: ${(item.etaWin && _etaFrame(item.etaWin)) ? etaTime + ' ' + _etaFrameHours(item.etaWin) + ' (time frame)' : etaTime}${etcDisplay?'&#10;ETC: '+etcDisplay:''}&#10;VLSFO: ${esc(_nomQtyTxt(item,'V',calNomV))} MT | MGO: ${esc(_nomQtyTxt(item,'M',calNomM))} MT${loc?'&#10;'+esc(loc):''}${barge?'&#10;'+esc(barge):''}${hold?'&#10;'+esc(_holdTxt(hold)):''}${hasSno?'&#10;Click to open in Schedule':''}">
               <div style="display:flex;align-items:center;flex-wrap:wrap;row-gap:3px;gap:4px">
                 <span style="font-family:'DM Mono',monospace;font-size:8.5px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums;flex-shrink:0">${ICO_CLOCK}${etaTime}</span>
+                ${hold?`<span class="cal-hold-tag" style="font-size:7.5px;font-weight:700;padding:1px 4px;border-radius:2px;color:#fff;background:var(--red);letter-spacing:.03em;font-family:'DM Mono',monospace;white-space:nowrap;flex-shrink:0">ON HOLD</span>`:''}
                 ${item.isDelayed?`<span style="font-size:7.5px;font-weight:700;padding:1px 4px;border-radius:2px;color:#fff;background:var(--red);letter-spacing:.03em;font-family:'DM Mono',monospace;white-space:nowrap;flex-shrink:0">DELAYED</span>`:item.isEarly?`<span style="font-size:7.5px;font-weight:700;padding:1px 4px;border-radius:2px;color:#fff;background:var(--teal);letter-spacing:.03em;font-family:'DM Mono',monospace;white-space:nowrap;flex-shrink:0">BEFORE LAYCAN</span>`:''}
                 <span style="font-size:7.5px;font-weight:700;padding:1px 4px;border:1px solid ${gc.border};border-radius:2px;color:${gc.text};letter-spacing:.03em;font-family:'DM Mono',monospace;white-space:nowrap;flex-shrink:0;margin-left:auto">${gc.label}</span>
               </div>
               <div style="font-size:10.5px;font-weight:700;color:var(--ink);white-space:normal;word-break:break-word;overflow-wrap:break-word;max-width:100%;line-height:1.35;margin-top:4px">${esc(item.name)}<span data-sts-slot>${_stsTag({ sts: _stsOf(stsL, item) })}</span></div>
+              ${hold&&hold.reason?`<div class="cal-hold-reason" style="font-size:8.5px;font-weight:700;color:var(--red);margin-top:2px;line-height:1.3;word-break:break-word">${esc(hold.reason)}</div>`:''}
               <div style="display:flex;flex-wrap:wrap;row-gap:2px;gap:8px;margin-top:4px;font-family:'DM Mono',monospace;font-size:9.5px;font-weight:700;font-variant-numeric:tabular-nums">
                 ${calNomV>0?`<span style="color:var(--fuel-v)">V&nbsp;${esc(_nomQtyTxt(item,'V',calNomV))}</span>`:''}
                 ${calNomM>0?`<span style="color:var(--fuel-m)">M&nbsp;${esc(_nomQtyTxt(item,'M',calNomM))}</span>`:''}
@@ -28399,6 +28454,11 @@ async function _ciRenderDocxPages(docxLib, buf, box, breaks) {
   });
   if (body) body.children = out;
   await docxLib.renderDocument(doc, box, box, _CI_PDF_OPTS);
+  // Word hyphenates only when the document asks for it; the viewer hyphenates everything, and the
+  // PDF drawing then split words without the hyphen ("anchori / ng") — so no hyphenation
+  const st = document.createElement('style');
+  st.textContent = '.ci-docx,.ci-docx *{hyphens:manual!important;-webkit-hyphens:manual!important}';
+  box.insertBefore(st, box.firstChild);
   return Array.prototype.slice.call(box.querySelectorAll('section.ci-docx'));
 }
 // true when a canvas holds no mark (every sampled pixel near white)
@@ -28510,18 +28570,40 @@ async function _ciLoadMissingFonts(box) {
   return added;
 }
 // lays the document out in box, page by page as Word does; returns the page elements
+// The letter's page 2 starts right after "Note 3" (as the GPS letters are laid out): when Note 3
+// is on page 1, the first block with text after it gets a page break before it — unless a page
+// break is there already. -1 when the letter has no Note 3 on page 1 (or nothing after it).
+function _ciAfterNote3Index(pages) {
+  const blocks = [];
+  pages.forEach(function(pg, pi) { pg.querySelectorAll(':scope > article > *').forEach(function(b) { blocks.push({ b: b, pi: pi }); }); });
+  const n3 = blocks.findIndex(function(x) { return /^\s*Note\s*3\s*[:.\-]/i.test(x.b.textContent || ''); });
+  if (n3 < 0 || blocks[n3].pi !== 0) return -1; // only when Note 3 is on page 1 (a longer letter flows on as it is)
+  for (let k = n3 + 1; k < blocks.length; k++) {
+    if (!_ciHasInk(blocks[k].b)) continue;
+    if (blocks[k].pi !== blocks[n3].pi) return -1; // already on the next page
+    const m = blocks[k].b.hasAttribute('data-ci-i') ? blocks[k].b : blocks[k].b.querySelector('[data-ci-i]');
+    return m ? parseInt(m.getAttribute('data-ci-i'), 10) : -1;
+  }
+  return -1;
+}
 async function _ciLayoutDocx(docxLib, buf, box) {
   const breaks = new Set();
   let pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
   if (await _ciLoadMissingFonts(box)) pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
   if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
-  for (let guard = 0; guard < 400; guard++) {
-    let idx = -1;
-    for (let i = 0; i < pages.length && idx < 0; i++) { const k = _ciOverflowIndex(pages[i]); if (k >= 0 && !breaks.has(k)) idx = k; }
-    if (idx < 0) break;
-    breaks.add(idx);
-    pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
-  }
+  const flow = async function() {
+    for (let guard = 0; guard < 400; guard++) {
+      let idx = -1;
+      for (let i = 0; i < pages.length && idx < 0; i++) { const k = _ciOverflowIndex(pages[i]); if (k >= 0 && !breaks.has(k)) idx = k; }
+      if (idx < 0) break;
+      breaks.add(idx);
+      pages = await _ciRenderDocxPages(docxLib, buf, box, breaks);
+    }
+  };
+  await flow();
+  // laid out as Word would; then page 1 ends after Note 3 when Note 3 is on it
+  const n3 = _ciAfterNote3Index(pages);
+  if (n3 >= 0 && !breaks.has(n3)) { breaks.add(n3); pages = await _ciRenderDocxPages(docxLib, buf, box, breaks); await flow(); }
   return pages;
 }
 async function _ciDocxToPdfBlob(docxBlob) {
@@ -28575,7 +28657,7 @@ async function _ciDocxToPdfBlob(docxBlob) {
       }
     }
     // which version of this PDF maker made the file (File → Properties → Application)
-    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r4 (page flow, no blank page or strip, look-alike fonts)' }); } catch (e) {}
+    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r5 (page 2 after Note 3, no hyphenation, no blank page, look-alike fonts)' }); } catch (e) {}
     return pdf.output('blob');
   } finally {
     box.remove();
@@ -29271,6 +29353,17 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 @media (max-width:760px){.bc-body{grid-template-columns:1fr}.bc-preview-wrap{grid-column:1;grid-row:auto;height:300px}#bc-preview{transform:scale(.38)}}
 .sr-month-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}.sr-month-row select{width:auto;min-width:200px}
 .sr-archived-note{font-size:11.5px;color:var(--sub);background:var(--azure-lt,#eaf3fd);border:1px solid var(--azure-bd,#9cc3ee);border-radius:6px;padding:4px 10px}
+/* Supply ON HOLD (nomination card, calendar, schedule, Operational Activity) */
+.vhold-btn{font-size:11px;font-weight:700;padding:5px 11px;border-radius:7px;border:1px solid var(--red-bd,#E3ACA4);background:var(--surface);color:var(--red,#AE3A2E);cursor:pointer;font-family:inherit}
+.vhold-btn:hover{background:var(--red-lt,#FAEAE8)}
+.vhold-btn.on{background:var(--red,#AE3A2E);color:#fff;border-color:var(--red,#AE3A2E)}
+.vcard.is-held{box-shadow:inset 4px 0 0 var(--red,#AE3A2E),var(--sh-sm);border-color:var(--red-bd,#E3ACA4)!important;background:linear-gradient(0deg,var(--red-lt,#FAEAE8),var(--red-lt,#FAEAE8))}
+.vhold-note{margin-top:6px;font-size:11.5px;font-weight:700;color:var(--red,#AE3A2E);background:var(--red-lt,#FAEAE8);border:1px solid var(--red-bd,#E3ACA4);border-radius:6px;padding:4px 9px}
+.cal-vcard.is-hold{background:var(--red-lt,#FAEAE8)!important;border-color:var(--red,#AE3A2E)!important;border-left-color:var(--red,#AE3A2E)!important}
+.stag.st-onhold{background:var(--red,#AE3A2E);color:#fff;border:1px solid var(--red,#AE3A2E);margin-left:4px}
+.activity-item.is-hold{background:var(--red-lt,#FAEAE8);border-radius:6px}
+.activity-item.is-hold .activity-title{color:var(--red,#AE3A2E)}
+.vcard.flash{outline:3px solid var(--red,#AE3A2E);outline-offset:2px}
 </style>
 
 <script>

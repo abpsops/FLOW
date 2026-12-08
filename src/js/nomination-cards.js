@@ -347,7 +347,44 @@ function _dealDateYmd(v) {
   const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10), dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? s : ''; // a real day (no 31 Feb)
 }
-// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom, seqNo — each only when set.
+/* ─── Supply ON HOLD ───
+   "⏸ Hold" on a nomination card puts its supply on hold (an optional reason is asked):
+   it keeps its place in the schedule, the card and its calendar ticket turn red, and it is
+   listed first in the dashboard's Operational Activity. "▶ Release" takes it off hold.
+   Saved with the nomination (hold: { at, reason }), so every device sees it. */
+function _holdOk(h) { return h && typeof h === 'object' && Number(h.at) > 0 ? { at: Number(h.at), reason: String(h.reason || '').slice(0, 120) } : null; }
+function _holdLookup() { const m = {}; document.querySelectorAll('.vcard[id^="vessel-"]').forEach(function(c) { const h = _holdOk(c._hold); if (h && c.dataset.nomUid) m[c.dataset.nomUid] = h; }); return m; }
+// a schedule item's hold: the card's (live), else what the schedule was planned with
+function _holdOf(map, item) { if (!item) return null; if (item.nomUid && Object.prototype.hasOwnProperty.call(map, item.nomUid)) return map[item.nomUid]; return item.nomUid && document.querySelector('.vcard[data-nom-uid="' + (window.CSS && CSS.escape ? CSS.escape(item.nomUid) : item.nomUid) + '"]') ? null : _holdOk(item.onHold); }
+function _holdTxt(h) { return h ? 'ON HOLD' + (h.reason ? ' — ' + h.reason : '') + ' (since ' + fmt24(new Date(h.at)) + ')' : ''; }
+function _holdRenderCard(id) {
+  const card = document.getElementById('vessel-' + id); if (!card) return;
+  const h = _holdOk(card._hold), btn = document.getElementById('v' + id + '-hold-btn'), note = document.getElementById('v' + id + '-holdnote');
+  card.classList.toggle('is-held', !!h);
+  if (btn) { btn.textContent = h ? '▶ Release' : '⏸ Hold'; btn.classList.toggle('on', !!h); btn.title = h ? 'Take this supply off hold' : 'Put this supply on hold (it keeps its place in the schedule, shown red)'; }
+  if (note) { note.hidden = !h; note.textContent = _holdTxt(h); }
+}
+function _holdGoCard(id) { const c = document.getElementById('vessel-' + id); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(function() { c.classList.remove('flash'); }, 1500); } }
+function toggleHold(id) {
+  if (typeof isTrader === 'function' && isTrader()) return;
+  const card = document.getElementById('vessel-' + id); if (!card) return;
+  const name = (document.getElementById('v' + id + '-name') || {}).value || 'this vessel';
+  if (_holdOk(card._hold)) {
+    if (!confirm('Release ' + name + ' from hold?')) return;
+    card._hold = null;
+  } else {
+    const r = prompt('Put ' + name + ' ON HOLD — it keeps its place in the schedule, shown red.\nReason (optional):', '');
+    if (r === null) return;
+    card._hold = { at: Date.now(), reason: String(r).trim().slice(0, 120) };
+  }
+  _holdRenderCard(id);
+  const h = _holdOk(card._hold), nu = card.dataset.nomUid;
+  (_lastSched || []).forEach(function(it) { if (nu && it.nomUid === nu) { if (h) it.onHold = h; else delete it.onHold; } });
+  if (typeof saveSharedState === 'function') saveSharedState();
+  if (typeof refreshAllModules === 'function') { try { refreshAllModules(); } catch (e) {} }
+  if (typeof showToast === 'function') showToast(h ? name + ' is ON HOLD' + (h.reason ? ' — ' + h.reason : '') + '.' : name + ' released from hold.', h ? 'warning' : 'success', 6000);
+}
+// Fields a card keeps beyond its inputs: dealDate, dupOk, mergedFrom, seqNo, hold — each only when set.
 function _cardExtraFields(id) {
   const out = {}, card = document.getElementById('vessel-' + id);
   const dd = _dealDateYmd((document.getElementById('v' + id + '-dealdate') || {}).value);
@@ -355,6 +392,7 @@ function _cardExtraFields(id) {
   if (card && Array.isArray(card._dupOk) && card._dupOk.length) out.dupOk = card._dupOk.slice();
   if (card && Array.isArray(card._mergedFrom) && card._mergedFrom.length) out.mergedFrom = _deepClone(card._mergedFrom);
   if (card && _seqNoOf(card._seqNo)) out.seqNo = _seqNoOf(card._seqNo);
+  if (card && _holdOk(card._hold)) out.hold = _holdOk(card._hold);
   return out;
 }
 // The Deal Done Date of a nomination (by nomUid, else by name) — '' when none.

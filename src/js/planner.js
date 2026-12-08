@@ -156,7 +156,7 @@ function planSchedule(inp) {
     // Time-frame ETA rides along on the item (only when set): eta = frame start.
     if (v.sts) rangeF.sts = true;          // ship-to-ship supply — rides along for display only
     if (v.etaWin) { rangeF.etaWin = v.etaWin; rangeF.supplyHrs = P.hoseHrs + Math.max(v.vq / (barge.vtph || 300), v.mq / (barge.mtph || 100)); }
-    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}, v.seqNo > 0 ? { manualNo: true } : {}));
+    sched.push(Object.assign({sno:i+1, nomUid:v.nomUid||null, name:v.name, area:v.area, spec:v.spec, agent:v.agent, mani:v.mani, lc:v.lc, eta:v.eta||v.effectiveETA, bargeStart, etc, bargeLabel:barge.name, vQ:Math.round(sv), mQ:Math.round(sm), nomVQ:Math.round(v.vq||0), nomMQ:Math.round(v.mq||0), robVA:Math.round(rva), robMA:Math.round(rma), isPartial:sv<v.vq||sm<v.mq, isDelayed:v.isDelayed, isEarly:v.isEarly, noFirmETA:v.noFirmETA, waitedForBarge, totalHrs:(etc-bargeStart)/3600000, vLow, mLow, paq:v.paq, VCAP, MCAP, refuelSlot}, rangeF, v.held ? { held: true, lcOnly: true } : v.lcOnly ? { lcOnly: true } : {}, v.seqNo > 0 ? { manualNo: true } : {}, v.onHold ? { onHold: v.onHold } : {}));
     bs.rv=rva; bs.rm=rma;
     totV+=sv; totM+=sm;
   }
@@ -485,7 +485,7 @@ function switchBargeTbl(bid) {
 }
 
 function buildVoyRows(items) {
-  const cmapV = _bargeColorMap(), stsL = _stsLookup();
+  const cmapV = _bargeColorMap(), stsL = _stsLookup(), holdL = _holdLookup();
   if (!items || !items.length) return '<tr><td colspan="17" style="text-align:center;padding:24px;color:var(--muted);font-size:13px">No vessels scheduled. Add vessel nominations and generate the schedule.</td></tr>';
   return items.map((item,idx) => {
     const nomV_ = (item.nomVQ !== undefined && item.nomVQ !== null) ? item.nomVQ : item.vQ;
@@ -500,7 +500,8 @@ function buildVoyRows(items) {
     const displayNo = idx + 1; // Re-number from 1 after filtering
     const st = (item.noFirmETA
       ? '<span class="stag" style="background:var(--purple-lt);color:var(--purple);border:1px solid var(--purple-bd)">No Firm ETA</span>'
-      : item.isDelayed?'<span class="stag st-dl">Delayed</span>':item.isEarly?'<span class="stag st-early">Before Laycan</span>' + _holdBtn(item):item.held?'<span class="stag st-ok" title="Laycan only: the vessel arrives early and is supplied once the laycan opens">On Laycan · held</span>':'<span class="stag st-ok">On Laycan</span>') + completedBadge;
+      : item.isDelayed?'<span class="stag st-dl">Delayed</span>':item.isEarly?'<span class="stag st-early">Before Laycan</span>' + _holdBtn(item):item.held?'<span class="stag st-ok" title="Laycan only: the vessel arrives early and is supplied once the laycan opens">On Laycan · held</span>':'<span class="stag st-ok">On Laycan</span>') + completedBadge
+      + (_holdOf(holdL, item) ? '<span class="stag st-onhold" title="' + esc(_holdTxt(_holdOf(holdL, item))) + '">ON HOLD</span>' : '');
     const seqStyle = seq.type === 'arrival'
       ? 'background:var(--green-lt);color:var(--green);border:1px solid var(--green-bd)'
       : 'background:var(--azure-lt);color:var(--azure);border:1px solid var(--azure-bd)';

@@ -8,7 +8,8 @@
      each PDF page A4 and unstretched
    • never a blank page (a typed page break at the foot of page 1 stays on page 1)
    • the PDF has exactly the letter's pages (8 Dec 2026: empty lines at a page foot made a blank page);
-     a quantity range already in the template is replaced whole (not "1,250–1,250–1,450")
+     a quantity range already in the template is replaced whole (not "1,250–1,250–1,450");
+     page 1 ends after "Note 3" (page 2 starts with what follows it); no hyphenation
    • Office fonts the device lacks (Century, Calibri, …) are drawn with free look-alikes
    node suites/fix2/calling-pdf.test.js [appDir]   (PDF_OUT / PDF_OUT2 / PDF_OUT3=<file> save the PDFs to look at) */
 const fs = require('fs');
@@ -118,7 +119,7 @@ async function templateB64(body) {
         let txt = ''; for (let i = 0; i < pb.length; i++) txt += String.fromCharCode(pb[i]);
         let b64out = ''; for (let i = 0; i < pb.length; i += 0x8000) b64out += String.fromCharCode.apply(null, pb.subarray(i, i + 0x8000));
         return { shown, label: btn.textContent.trim(), names: saved.map(x => x.name), sameDocx, xmlEdit: /Best regards from the ops desk/.test(xml) && /1F4E79/.test(xml) && /ELANDRA SEA/.test(xml),
-          head: txt.slice(0, 5), rev: /\/Creator \(FLOW Calling Instructions PDF r4/.test(txt), pages: (txt.match(/\/Type \/Page\b/g) || []).length, images: (txt.match(/\/Subtype \/Image/g) || []).length,
+          head: txt.slice(0, 5), rev: /\/Creator \(FLOW Calling Instructions PDF r5/.test(txt), pages: (txt.match(/\/Type \/Page\b/g) || []).length, images: (txt.match(/\/Subtype \/Image/g) || []).length,
           media: (txt.match(/\/MediaBox \[([^\]]+)\]/) || [])[1] || '', err: (document.getElementById('ci-modal-error') || {}).textContent || '', pdfB64: btoa(b64out) };
       } finally { _flowSaveOrShareBlob = orig; }
     }, b64);
@@ -184,6 +185,31 @@ async function templateB64(body) {
       const out = await _ciCloneDocxSubstitute(_base64ToAb(b64), { vessel: 'IOLCOS LEGACY', type: 'BOTH', vlsfoQty: 1450, lsmgoQty: 20, vlsfoTxt: '1,250–1,450', lsmgoTxt: '10–20', location: 'FUJ Anchorage', laycan: '' });
       return [...out.docXml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('|');
     }, await templateB64(P('RMG: - 900–1,100 MT/380 CST/ 0.5% MAX SULFUR.') + P('MGO: -50–60 MT/ DMA / 0.1% MAX SULFUR.') + P('RMG: - 700 MT on its own line')));
+    // 8 Dec 2026 (CMA CGM VITORIA): page 1 ends after Note 3 — page 2 starts with what follows it,
+    // even when everything would fit on page 1; no hyphenation (words were split "anchori / ng")
+    const short = P('To: The Master: {{VESSEL_NAME}}') + P('Note 1: one.') + P('Note 2: two.') + P('Note 3: Please note Port of Khorfakkan already complied with ISPS Code.') + P('') + P('Note 4: We will not accept any REMARKS OR STAMPS.') + P('Note 5: quantity.') + P('Best Regards,');
+    const withBrk = P('Note 3: three.') + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + P('Note 4: four.');
+    const rn = await A.page.evaluate(async ([a, b]) => {
+      const lib = await _ciLoadDocxPreview(); const res = [];
+      for (const b64 of [a, b]) {
+        const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-100000px;top:0;'; document.body.appendChild(box);
+        const pages = (await _ciLayoutDocx(lib, _base64ToAb(b64), box)).filter(p => [...p.querySelectorAll(':scope > article')].some(_ciHasInk));
+        const firstInk = pg => ([...pg.querySelectorAll(':scope > article > *')].find(_ciHasInk) || {}).textContent || '';
+        const span = box.querySelector('section.ci-docx span');
+        res.push({ pages: pages.length, p1: pages.map(pg => [...pg.querySelectorAll(':scope > article > *')].map(x => x.textContent).join('|'))[0], p2first: pages[1] ? firstInk(pages[1]) : '', hyph: span ? getComputedStyle(span).hyphens : '' });
+        box.remove();
+      }
+      return res;
+    }, [await templateB64(short), await templateB64(withBrk)]);
+    check('page 1 ends after Note 3: page 2 starts with Note 4 even when all of it would fit on one page', rn[0].pages === 2 && /Note 3/.test(rn[0].p1) && !/Note 4/.test(rn[0].p1) && /^Note 4/.test(rn[0].p2first), rn[0]);
+    check('…a letter with its own page break after Note 3 gets no extra page; words are not hyphenated', rn[1].pages === 2 && /^Note 4/.test(rn[1].p2first) && rn.every(x => x.hyph === 'manual'), rn);
+    // the template's quantity is a placeholder: {{VLSFO_QTY}} is filled with the range, and the
+    // quantity pass after it must not put the range in again ("1,250–1,250–1,450 MT", 8 Dec 2026)
+    const rp = await A.page.evaluate(async (b64) => {
+      const out = await _ciCloneDocxSubstitute(_base64ToAb(b64), { vessel: 'IOLCOS LEGACY', type: 'BOTH', vlsfoQty: 1450, lsmgoQty: 20, vlsfoTxt: '1,250–1,450', lsmgoTxt: '10–20', location: 'FUJ Anchorage', laycan: '' });
+      return [...out.docXml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('|');
+    }, await templateB64(P('To: The Master: {{VESSEL_NAME}}') + P('RMG: - {{VLSFO_QTY}}/380 CST/ 0.5% MAX SULFUR.') + P('MGO: -{{MGO_QTY}}/ DMA / 0.1% MAX SULFUR.')));
+    check('a {{VLSFO_QTY}} / {{MGO_QTY}} placeholder filled with a range shows it once ("1,250–1,450 MT/380 CST", "10–20 MT/ DMA")', /RMG: - 1,250–1,450 MT\/380 CST/.test(rp) && /MGO: -10–20 MT\/ DMA/.test(rp) && !/1,250–1,250|10–10/.test(rp), rp);
     check('a quantity range in the template is replaced whole ("1,250–1,450 MT", not "1,250–1,250–1,450")', /1,250–1,450 MT/.test(rq) && /10–20 MT/.test(rq) && !/1,250–1,250|10–10/.test(rq) && !/900|1,100|50–60/.test(rq), rq);
     if (process.env.PDF_OUT3) {
       const b = await A.page.evaluate(async (b64) => { const pdf = await _ciDocxToPdfBlob(new Blob([_base64ToAb(b64)])); const pb = new Uint8Array(await pdf.arrayBuffer()); let o = ''; for (let i = 0; i < pb.length; i += 0x8000) o += String.fromCharCode.apply(null, pb.subarray(i, i + 0x8000)); return btoa(o); }, sweep[6][1]);
