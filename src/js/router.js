@@ -16,7 +16,7 @@ const PAGE_META = {
   inventory:    { title: 'Inventory',                   sub: 'Sold and unsold stock — barge ROB + open deals − nominations to supply',     section: 'planning' },
   agents:       { title: 'Agent Directory',             sub: 'Fujairah shipping agents — company names & email contacts',                section: 'planning' },
   reports:      { title: 'Reports & Analytics',         sub: 'Supply performance, fuel volumes, barge utilisation',                      section: 'reports' },
-  deals:        { title: 'Loading Deals',               sub: 'Bulk purchases — what each loading lifted (per BL) and what is left to lift', section: 'reports' },
+  deals:        { title: 'Loading Deals',               sub: 'Bulk purchases — what each loading lifted (per BL) and what is left to lift', section: 'planning' },
   commandcenter:{ title: 'Terminal Ops',                sub: 'Live wallboard — barge ROB, vessel schedule, active alerts',                section: 'system' },
   checklist:    { title: 'Supply Operations Checklist', sub: 'Enter actuals and save each supply',                                         section: 'reports' },
   records:      { title: 'Saved Supply Records',        sub: 'All completed supply operations — historical log',                          section: 'reports' },
