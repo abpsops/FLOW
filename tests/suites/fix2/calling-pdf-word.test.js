@@ -99,7 +99,7 @@ async function templateB64() {
     check('an empty line with a 9 pt paragraph mark is 10.8 pt tall (not the style\'s 11 pt size)', r.empty9.txt === '' && Math.abs(r.empty9.h - 10.8) < 0.3, r.empty9);
     check('"at least 12 pt" line spacing gives a 12 pt line (not 9 + 12 = 21 pt)', Math.abs(r.atl.h - 12) < 0.3, r.atl);
     check('a run of only spaces in a 12 pt font does not make its 9 pt line taller', Math.abs(r.sp12 - 10.8) < 0.3, r.sp12);
-    check('Tahoma is drawn with its look-alike at Tahoma\'s widths (Open Sans at 95.1%), Tahoma line spacing (1.207×)', r.tah.font === 'Tahoma' && r.faces.length >= 1 && r.faces.every(f => /^95\.1% loaded/.test(f)) && Math.abs(r.tahomaW - 297.2) < 3 && Math.abs(r.tah.h - 9 * 1.207 * r.tah.lines) < 0.4 && (db.cdnLog || []).some(u => /open-sans-latin-400-normal\.woff2/.test(u)), { tah: r.tah, w: r.tahomaW, faces: r.faces });
+    check('Tahoma is drawn with its look-alike at Tahoma\'s widths (Open Sans at 95.1%), Tahoma line spacing (1.207×)', r.tah.font === 'Tahoma' && r.faces.length >= 1 && r.faces.every(f => /^95\.1% loaded/.test(f)) && Math.abs(r.tahomaW - 297.2) < 6 /* Tahoma 297.2 px; Chromium builds shape a little differently (CI: 293); plain Open Sans would be ~312, DejaVu ~339 */ && Math.abs(r.tah.h - 9 * 1.207 * r.tah.lines) < 0.4 && (db.cdnLog || []).some(u => /open-sans-latin-400-normal\.woff2/.test(u)), { tah: r.tah, w: r.tahomaW, faces: r.faces });
     check('the PDF: one A4 page, made by PDF maker r6', r.pdfPages === 1 && /PDF r6/.test(r.creator), { pages: r.pdfPages, creator: r.creator });
     const errs = U.realErrors(A);
     check('no page errors', errs.length === 0, errs.slice(0, 3));
