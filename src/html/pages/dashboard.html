@@ -195,11 +195,14 @@
        TR_WATCH_MONTHS months, plus flagged vessels nominated again. Older flags
        drop off this list by themselves; the history is kept and still flags a
        returning vessel (card banner, bell, Generate Schedule). See records.js. -->
-  <div class="chart-card" style="margin-top:16px">
-    <div class="chart-title">Track Record Watchlist</div>
+  <div class="chart-card" id="dash-tr-card" style="margin-top:16px">
+    <div class="tr-watch-head"><div class="chart-title">Track Record Watchlist <span class="tr-watch-count" id="dash-tr-count"></span></div>
+      <button type="button" class="tr-min-btn" id="dash-tr-min" onclick="toggleTrWatchMin()" aria-expanded="true" aria-controls="dash-tr-body" title="Minimize the watchlist">– Minimize</button></div>
+    <div id="dash-tr-body">
     <div class="chart-subtitle" id="dash-track-record-subtitle" style="margin-bottom:10px">Vessels that came outside laycan, were unready or disputed in the last 2 months</div>
     <div id="dash-track-record-watchlist">
       <div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No vessel came outside laycan, was unready or disputed in the last 2 months, and no flagged vessel is nominated.</div>
+    </div>
     </div>
   </div>
 

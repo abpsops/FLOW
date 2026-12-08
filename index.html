@@ -3274,11 +3274,14 @@ function flowWelcomeGo(pageId) {
        TR_WATCH_MONTHS months, plus flagged vessels nominated again. Older flags
        drop off this list by themselves; the history is kept and still flags a
        returning vessel (card banner, bell, Generate Schedule). See records.js. -->
-  <div class="chart-card" style="margin-top:16px">
-    <div class="chart-title">Track Record Watchlist</div>
+  <div class="chart-card" id="dash-tr-card" style="margin-top:16px">
+    <div class="tr-watch-head"><div class="chart-title">Track Record Watchlist <span class="tr-watch-count" id="dash-tr-count"></span></div>
+      <button type="button" class="tr-min-btn" id="dash-tr-min" onclick="toggleTrWatchMin()" aria-expanded="true" aria-controls="dash-tr-body" title="Minimize the watchlist">– Minimize</button></div>
+    <div id="dash-tr-body">
     <div class="chart-subtitle" id="dash-track-record-subtitle" style="margin-bottom:10px">Vessels that came outside laycan, were unready or disputed in the last 2 months</div>
     <div id="dash-track-record-watchlist">
       <div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No vessel came outside laycan, was unready or disputed in the last 2 months, and no flagged vessel is nominated.</div>
+    </div>
     </div>
   </div>
 
@@ -22989,9 +22992,27 @@ function _trWarnSchedule() {
 // TR_WATCH_MONTHS months (rolling — older flags drop off by themselves; the
 // history stays), plus any vessel with an out-of-laycan past that is
 // nominated again, shown first.
+// "– Minimize" on the Track Record Watchlist: the card folds to its title (with the number of
+// vessels on it); remembered on this device.
+function _trWatchMinOn() { try { return localStorage.getItem('flow_trwatch_min') === '1'; } catch (e) { return false; } }
+function _trWatchMinApply() {
+  const on = _trWatchMinOn(), body = document.getElementById('dash-tr-body'), btn = document.getElementById('dash-tr-min'), card = document.getElementById('dash-tr-card');
+  if (body) body.hidden = on;
+  if (card) card.classList.toggle('is-min', on);
+  if (btn) { btn.textContent = on ? '▸ Show' : '– Minimize'; btn.setAttribute('aria-expanded', on ? 'false' : 'true'); btn.title = on ? 'Show the watchlist' : 'Minimize the watchlist'; }
+}
+function toggleTrWatchMin() {
+  try { localStorage.setItem('flow_trwatch_min', _trWatchMinOn() ? '0' : '1'); } catch (e) {}
+  _trWatchMinApply();
+}
+function _trWatchCount(n, again) {
+  const el = document.getElementById('dash-tr-count'); if (!el) return;
+  el.textContent = n ? '· ' + n + ' vessel' + (n !== 1 ? 's' : '') + (again ? ' · ' + again + ' nominated again' : '') : '';
+}
 function renderTrackRecordWatchlist() {
   const el = document.getElementById('dash-track-record-watchlist');
   if (!el) return;
+  _trWatchMinApply();
   const from = _trWatchFrom(), fromT = from.getTime();
   const fromLabel = from.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const sub = document.getElementById('dash-track-record-subtitle');
@@ -23030,6 +23051,7 @@ function renderTrackRecordWatchlist() {
     return bt - at;
   });
 
+  _trWatchCount(rows.length, rows.filter(function(r) { return r.nominated.length; }).length);
   if (!rows.length) {
     el.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No vessel came outside laycan, was unready or disputed in the last ' + TR_WATCH_MONTHS + ' months, and no flagged vessel is nominated.</div>';
     return;
@@ -29364,6 +29386,12 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .activity-item.is-hold{background:var(--red-lt,#FAEAE8);border-radius:6px}
 .activity-item.is-hold .activity-title{color:var(--red,#AE3A2E)}
 .vcard.flash{outline:3px solid var(--red,#AE3A2E);outline-offset:2px}
+/* Track Record Watchlist: minimize */
+.tr-watch-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tr-watch-count{font-size:11px;font-weight:600;color:var(--sub);margin-left:4px}
+.tr-min-btn{font-size:11px;font-weight:700;padding:4px 10px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--sub);cursor:pointer;font-family:inherit;white-space:nowrap}
+.tr-min-btn:hover{border-color:var(--azure-bd,#9cc3ee);color:var(--azure,#1f6fd1)}
+#dash-tr-card.is-min .tr-watch-head .chart-title{margin-bottom:0}
 </style>
 
 <script>

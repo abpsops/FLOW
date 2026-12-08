@@ -383,9 +383,27 @@ function _trWarnSchedule() {
 // TR_WATCH_MONTHS months (rolling — older flags drop off by themselves; the
 // history stays), plus any vessel with an out-of-laycan past that is
 // nominated again, shown first.
+// "– Minimize" on the Track Record Watchlist: the card folds to its title (with the number of
+// vessels on it); remembered on this device.
+function _trWatchMinOn() { try { return localStorage.getItem('flow_trwatch_min') === '1'; } catch (e) { return false; } }
+function _trWatchMinApply() {
+  const on = _trWatchMinOn(), body = document.getElementById('dash-tr-body'), btn = document.getElementById('dash-tr-min'), card = document.getElementById('dash-tr-card');
+  if (body) body.hidden = on;
+  if (card) card.classList.toggle('is-min', on);
+  if (btn) { btn.textContent = on ? '▸ Show' : '– Minimize'; btn.setAttribute('aria-expanded', on ? 'false' : 'true'); btn.title = on ? 'Show the watchlist' : 'Minimize the watchlist'; }
+}
+function toggleTrWatchMin() {
+  try { localStorage.setItem('flow_trwatch_min', _trWatchMinOn() ? '0' : '1'); } catch (e) {}
+  _trWatchMinApply();
+}
+function _trWatchCount(n, again) {
+  const el = document.getElementById('dash-tr-count'); if (!el) return;
+  el.textContent = n ? '· ' + n + ' vessel' + (n !== 1 ? 's' : '') + (again ? ' · ' + again + ' nominated again' : '') : '';
+}
 function renderTrackRecordWatchlist() {
   const el = document.getElementById('dash-track-record-watchlist');
   if (!el) return;
+  _trWatchMinApply();
   const from = _trWatchFrom(), fromT = from.getTime();
   const fromLabel = from.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const sub = document.getElementById('dash-track-record-subtitle');
@@ -424,6 +442,7 @@ function renderTrackRecordWatchlist() {
     return bt - at;
   });
 
+  _trWatchCount(rows.length, rows.filter(function(r) { return r.nominated.length; }).length);
   if (!rows.length) {
     el.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No vessel came outside laycan, was unready or disputed in the last ' + TR_WATCH_MONTHS + ' months, and no flagged vessel is nominated.</div>';
     return;
