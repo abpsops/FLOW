@@ -526,15 +526,18 @@ async function _ciCloneDocxSubstitute(arrayBuffer, ctx) {
     if (!qty || qty <= 0) return xml;
     const kw = String(keyword).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const qtyStr = txt || Number(qty).toLocaleString(); // same formatting as the preview (a range stays a range)
+    // the figure before MT, or a range ("1,250–1,450 MT") taken whole — replacing only its last
+    // number put the new range in front of it ("1,250–1,250–1,450")
+    const NUM = '\\d[\\d,]*(?:\\.\\d+)?(?:\\s*[–—-]\\s*\\d[\\d,]*(?:\\.\\d+)?)?';
     xml = xml.replace(
-      new RegExp('(<w:t[^>]*>[^<]*' + kw + '[^<]*?)(\\d[\\d,]*(?:\\.\\d+)?)(\\s*MT\\b)', 'gi'),
+      new RegExp('(<w:t[^>]*>[^<]*' + kw + '[^<]*?)(' + NUM + ')(\\s*MT\\b)', 'gi'),
       function(_, pre, _n, mt) { return pre + qtyStr + mt; }
     );
     // Keyword and number split across runs. Only when the keyword's own run
     // has no "MT" (else pass 1 handled it) and never across a paragraph end —
     // otherwise e.g. the RMG qty would overwrite the next line's MGO figure.
     xml = xml.replace(
-      new RegExp('(<w:t[^>]*>[^<]*' + kw + '(?:(?!MT\\b)[^<])*<\\/w:t>(?:<(?!w:t\\b|\\/w:p>)[^>]*>)*<w:t[^>]*>[^<]*?)(\\d[\\d,]*(?:\\.\\d+)?)(\\s*MT\\b)', 'gi'),
+      new RegExp('(<w:t[^>]*>[^<]*' + kw + '(?:(?!MT\\b)[^<])*<\\/w:t>(?:<(?!w:t\\b|\\/w:p>)[^>]*>)*<w:t[^>]*>[^<]*?)(' + NUM + ')(\\s*MT\\b)', 'gi'),
       function(_, pre, _n, mt) { return pre + qtyStr + mt; }
     );
     return xml;
@@ -1055,6 +1058,14 @@ async function _ciRenderDocxPages(docxLib, buf, box, breaks) {
   await docxLib.renderDocument(doc, box, box, _CI_PDF_OPTS);
   return Array.prototype.slice.call(box.querySelectorAll('section.ci-docx'));
 }
+// true when a canvas holds no mark (every sampled pixel near white)
+function _ciCanvasBlank(c) {
+  try {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < d.length; i += 4 * 7) if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) return false;
+    return true;
+  } catch (e) { return false; }
+}
 function _ciHasInk(el) {
   return /\S/.test(el.textContent || '') || !!el.querySelector('img,svg,canvas,table');
 }
@@ -1196,7 +1207,16 @@ async function _ciDocxToPdfBlob(docxBlob) {
       // a page that starts after a break: no space before its first line, as in Word
       const first = page.querySelector(':scope > article > :not([data-ci-brk])');
       if (i > 0 && first) first.style.marginTop = '0';
-      const pageH = _ciPageInfo(page).pageH, w = page.offsetWidth, fullH = page.offsetHeight;
+      const pageH = _ciPageInfo(page).pageH;
+      // empty lines (and the page break) at the foot of a page are white space: dropped while
+      // the page is taller than the paper, so they never spill onto a blank page of their own
+      const art = page.querySelector(':scope > article');
+      for (let g = 0; art && page.offsetHeight > pageH + 1 && g < 200; g++) {
+        const last = art.lastElementChild;
+        if (!last || _ciHasInk(last)) break;
+        last.remove();
+      }
+      const w = page.offsetWidth, fullH = page.offsetHeight;
       const wMm = w * 25.4 / 96, hMm = pageH * 25.4 / 96;
       const canvas = await h2c(page, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false, width: w, height: fullH, onclone: _ciFontsIntoClone });
       // one PDF page per document page at the page's real size; a block taller than a whole
@@ -1207,11 +1227,12 @@ async function _ciDocxToPdfBlob(docxBlob) {
         const c = document.createElement('canvas'); c.width = canvas.width; c.height = sliceH;
         const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
         g.drawImage(canvas, 0, y, canvas.width, Math.min(sliceH, canvas.height - y), 0, 0, canvas.width, Math.min(sliceH, canvas.height - y));
+        if (y > 0 && _ciCanvasBlank(c)) continue; // a strip with nothing printed on it is no page
         addImg(c, wMm, hMm);
       }
     }
     // which version of this PDF maker made the file (File → Properties → Application)
-    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r3 (page flow, no blank page, look-alike fonts)' }); } catch (e) {}
+    try { pdf.setProperties({ creator: 'FLOW Calling Instructions PDF r4 (page flow, no blank page or strip, look-alike fonts)' }); } catch (e) {}
     return pdf.output('blob');
   } finally {
     box.remove();
