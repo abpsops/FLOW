@@ -7,6 +7,8 @@
    • a letter longer than a page (no page break in the file) flows onto page 2 the way Word does,
      each PDF page A4 and unstretched
    • never a blank page (a typed page break at the foot of page 1 stays on page 1)
+   • the PDF has exactly the letter's pages (8 Dec 2026: empty lines at a page foot made a blank page);
+     a quantity range already in the template is replaced whole (not "1,250–1,250–1,450")
    • Office fonts the device lacks (Century, Calibri, …) are drawn with free look-alikes
    node suites/fix2/calling-pdf.test.js [appDir]   (PDF_OUT / PDF_OUT2 / PDF_OUT3=<file> save the PDFs to look at) */
 const fs = require('fs');
@@ -116,7 +118,7 @@ async function templateB64(body) {
         let txt = ''; for (let i = 0; i < pb.length; i++) txt += String.fromCharCode(pb[i]);
         let b64out = ''; for (let i = 0; i < pb.length; i += 0x8000) b64out += String.fromCharCode.apply(null, pb.subarray(i, i + 0x8000));
         return { shown, label: btn.textContent.trim(), names: saved.map(x => x.name), sameDocx, xmlEdit: /Best regards from the ops desk/.test(xml) && /1F4E79/.test(xml) && /ELANDRA SEA/.test(xml),
-          head: txt.slice(0, 5), rev: /\/Creator \(FLOW Calling Instructions PDF r3/.test(txt), pages: (txt.match(/\/Type \/Page\b/g) || []).length, images: (txt.match(/\/Subtype \/Image/g) || []).length,
+          head: txt.slice(0, 5), rev: /\/Creator \(FLOW Calling Instructions PDF r4/.test(txt), pages: (txt.match(/\/Type \/Page\b/g) || []).length, images: (txt.match(/\/Subtype \/Image/g) || []).length,
           media: (txt.match(/\/MediaBox \[([^\]]+)\]/) || [])[1] || '', err: (document.getElementById('ci-modal-error') || {}).textContent || '', pdfB64: btoa(b64out) };
       } finally { _flowSaveOrShareBlob = orig; }
     }, b64);
@@ -172,6 +174,17 @@ async function templateB64(body) {
       box.remove();
       return { out, century: fam('Century'), calibri: fam('Calibri') || _ciFontOnDevice('Calibri'), usedFont };
     }, sweep);
+    // 8 Dec 2026: the PDF itself had a blank page — the empty lines left at the foot of a page made
+    // it taller than the paper and the overflow became a page of its own. The PDF has exactly the
+    // layout's pages, for every length of page 1.
+    const sw = await A.page.evaluate(async (list) => { const out = []; for (const [fill, b64] of list) { const pdf = await _ciDocxToPdfBlob(new Blob([_base64ToAb(b64)])); const t = await pdf.text(); out.push([fill, (t.match(/\/Type \/Page\b(?!s)/g) || []).length]); } return out; }, sweep);
+    check('the PDF has exactly the letter\'s pages for every length of page 1 (no blank page from the empty lines at a page foot)', sw.every(([fill, n]) => n === r3.out.find(o => o.fill === fill).pages), { pdf: sw, layout: r3.out.map(o => [o.fill, o.pages]) });
+    // a template whose quantity line already holds a range: the new range replaces it whole
+    const rq = await A.page.evaluate(async (b64) => {
+      const out = await _ciCloneDocxSubstitute(_base64ToAb(b64), { vessel: 'IOLCOS LEGACY', type: 'BOTH', vlsfoQty: 1450, lsmgoQty: 20, vlsfoTxt: '1,250–1,450', lsmgoTxt: '10–20', location: 'FUJ Anchorage', laycan: '' });
+      return [...out.docXml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('|');
+    }, await templateB64(P('RMG: - 900–1,100 MT/380 CST/ 0.5% MAX SULFUR.') + P('MGO: -50–60 MT/ DMA / 0.1% MAX SULFUR.') + P('RMG: - 700 MT on its own line')));
+    check('a quantity range in the template is replaced whole ("1,250–1,450 MT", not "1,250–1,250–1,450")', /1,250–1,450 MT/.test(rq) && /10–20 MT/.test(rq) && !/1,250–1,250|10–10/.test(rq) && !/900|1,100|50–60/.test(rq), rq);
     if (process.env.PDF_OUT3) {
       const b = await A.page.evaluate(async (b64) => { const pdf = await _ciDocxToPdfBlob(new Blob([_base64ToAb(b64)])); const pb = new Uint8Array(await pdf.arrayBuffer()); let o = ''; for (let i = 0; i < pb.length; i += 0x8000) o += String.fromCharCode.apply(null, pb.subarray(i, i + 0x8000)); return btoa(o); }, sweep[6][1]);
       fs.writeFileSync(process.env.PDF_OUT3, Buffer.from(b, 'base64'));
