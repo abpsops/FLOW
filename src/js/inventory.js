@@ -9,7 +9,7 @@
    A loading is entered twice: Mark Completed (its BL leaves the deal) and the Reload / ROB update
    on the barge (it enters the ROB). Between the two entries its fuel would be missing from the
    total, or counted twice, so it is put right on a line of its own (_invLoadingGaps). */
-const _INV_GRADES = [{ key: 'VLSFO', label: 'VLSFO', c: 'var(--fuel-v)', bg: 'var(--fuel-v-lt)' }, { key: 'LSMGO', label: 'LSMGO', c: 'var(--fuel-m)', bg: 'var(--fuel-m-lt)' }];
+const _INV_GRADES = [{ key: 'VLSFO', label: 'VLSFO', c: 'var(--fuel-v)', bg: 'var(--fuel-v-lt)', bd: 'var(--fuel-v-bd)' }, { key: 'LSMGO', label: 'LSMGO', c: 'var(--fuel-m)', bg: 'var(--fuel-m-lt)', bd: 'var(--fuel-m-bd)' }];
 // the nominations still to supply, read from the cards (a supplied one is left out)
 function _invNominations() {
   const out = [];
@@ -105,17 +105,24 @@ function _invSummaryHtml(g, d) {
   const o = d.grades[g.key], over = o.unsold < 0;
   const robParts = d.barges.map(function(b) { return esc(b.name) + ' ' + _invMt(b[g.key]); }).join(' + ');
   const line = function(sign, label, val, note, cls) {
-    return '<tr class="' + (cls || '') + '"><td class="inv-sign">' + sign + '</td><td>' + label + (note ? '<div class="inv-note">' + note + '</div>' : '') + '</td><td class="n">' + val + '</td></tr>';
+    return '<tr class="' + (cls || '') + '"><td class="inv-sign">' + (sign ? '<span class="inv-op ' + ({ '+': 'plus', '−': 'minus', '=': 'eq' }[sign] || '') + '">' + sign + '</span>' : '') + '</td><td>' + label + (note ? '<div class="inv-note">' + note + '</div>' : '') + '</td><td class="n">' + val + '</td></tr>';
   };
   const range = o.soldMin < o.sold ? 'ranges at their maximum (at the minimums: ' + _invMt(o.soldMin) + ' sold, ' + _invMt(o.total - o.soldMin) + ' unsold)' : '';
   const hold = o.holdCount ? o.holdCount + ' on hold (' + _invMt(o.holdQty) + ' MT) included' : '';
-  return '<div class="card inv-card" data-inv-grade="' + g.key + '" style="border-top:3px solid ' + g.c + '">' +
-    '<div class="inv-grade" style="color:' + g.c + '">' + g.label + '</div>' +
+  // how much of the stock is sold: the bar (amber = sold, green = unsold; all red when oversold)
+  const soldPct = o.total > 0 ? o.sold / o.total * 100 : (o.sold > 0 ? 100 : 0), barPct = Math.min(100, Math.max(0, soldPct));
+  const pc = function(x) { return (Math.round(x * 10) / 10).toLocaleString('en-US') + '%'; };
+  const bar = (o.total > 0 || o.sold > 0)
+    ? '<div class="inv-bar' + (over ? ' bad' : '') + '" data-inv="' + g.key + '-bar" data-sold-pct="' + (Math.round(soldPct * 10) / 10) + '"><span class="inv-bar-sold" style="width:' + barPct.toFixed(2) + '%"></span><span class="inv-bar-free" style="width:' + (100 - barPct).toFixed(2) + '%"></span></div>' +
+      '<div class="inv-legend"><span><i class="inv-dot sold"></i>Sold ' + pc(soldPct) + ' of stock</span><span><i class="inv-dot ' + (over ? 'short' : 'free') + '"></i>' + (over ? 'Short ' + pc(soldPct - 100) : 'Unsold ' + pc(100 - soldPct)) + '</span></div>'
+    : '';
+  return '<div class="card inv-card' + (over ? ' is-over' : '') + '" data-inv-grade="' + g.key + '" style="--g:' + g.c + ';--g-lt:' + g.bg + ';--g-bd:' + g.bd + '">' +
+    '<div class="inv-card-head"><span class="inv-grade">' + g.label + '</span><span class="inv-status ' + (over ? 'bad' : 'ok') + '">' + (over ? 'OVERSOLD' : (o.unsold > 0 ? 'STOCK FREE' : 'FULLY SOLD')) + '</span></div>' +
     '<div class="inv-kpis">' +
-      '<div class="inv-kpi"><div class="inv-kpi-l">Total stock</div><div class="inv-kpi-v" data-inv="' + g.key + '-total">' + _invMt(o.total) + '</div><div class="inv-kpi-u">MT</div></div>' +
-      '<div class="inv-kpi"><div class="inv-kpi-l">Sold</div><div class="inv-kpi-v" data-inv="' + g.key + '-sold">' + _invMt(o.sold) + '</div><div class="inv-kpi-u">MT · ' + o.soldCount + ' nomination' + (o.soldCount !== 1 ? 's' : '') + '</div></div>' +
+      '<div class="inv-kpi inv-kpi-total"><div class="inv-kpi-l">Total stock</div><div class="inv-kpi-v" data-inv="' + g.key + '-total">' + _invMt(o.total) + '</div><div class="inv-kpi-u">MT</div></div>' +
+      '<div class="inv-kpi inv-kpi-sold"><div class="inv-kpi-l">Sold</div><div class="inv-kpi-v" data-inv="' + g.key + '-sold">' + _invMt(o.sold) + '</div><div class="inv-kpi-u">MT · ' + o.soldCount + ' nomination' + (o.soldCount !== 1 ? 's' : '') + '</div></div>' +
       '<div class="inv-kpi inv-kpi-main' + (over ? ' bad' : '') + '"><div class="inv-kpi-l">' + (over ? 'Oversold' : 'Unsold') + '</div><div class="inv-kpi-v" data-inv="' + g.key + '-unsold">' + _invMt(over ? -o.unsold : o.unsold) + '</div><div class="inv-kpi-u">MT' + (over ? ' short' : ' free to sell') + '</div></div>' +
-    '</div>' +
+    '</div>' + bar +
     '<table class="inv-calc"><tbody>' +
       line('', 'ROB on the barges', _invMt(o.rob), robParts || 'no barge', '') +
       line('+', 'Left on open deals', _invMt(o.dealLeft), o.deals + ' open deal' + (o.deals !== 1 ? 's' : '') + ': bought − lifted (BL)' + (o.scheduled > 0 ? ' · ' + _invMt(o.scheduled) + ' MT of it is scheduled to load' : ''), '') +
@@ -140,26 +147,26 @@ function renderInventory() {
   const tot = function(list, f) { return list.reduce(function(a, x) { return a + (Number(f(x)) || 0); }, 0); };
   let h = '<div class="inv-grid">' + _INV_GRADES.map(function(g) { return _invSummaryHtml(g, d); }).join('') + '</div>';
   // 1. ROB on the barges
-  h += '<div class="card inv-detail"><div class="inv-h">1 · ROB on the barges <span class="inv-hs">live ROB — opening figure less the supplies saved since</span></div>' +
-    (d.barges.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-rob-tbl"><thead><tr><th>Barge</th><th class="n">VLSFO MT</th><th class="n">LSMGO MT</th></tr></thead><tbody>' +
-      d.barges.map(function(b) { return '<tr><td>' + esc(b.name) + '</td><td class="n">' + _invMt(b.VLSFO) + '</td><td class="n">' + _invMt(b.LSMGO) + '</td></tr>'; }).join('') +
-      '<tr class="inv-total"><td>Total</td><td class="n">' + _invMt(d.grades.VLSFO.rob) + '</td><td class="n">' + _invMt(d.grades.LSMGO.rob) + '</td></tr></tbody></table></div>'
+  h += '<div class="card inv-detail inv-d-rob"><div class="inv-h"><span class="inv-num">1</span>ROB on the barges <span class="inv-hs">live ROB — opening figure less the supplies saved since</span></div>' +
+    (d.barges.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-rob-tbl"><thead><tr><th>Barge</th><th class="n inv-v">VLSFO MT</th><th class="n inv-m">LSMGO MT</th></tr></thead><tbody>' +
+      d.barges.map(function(b) { return '<tr><td>' + esc(b.name) + '</td><td class="n inv-v">' + _invMt(b.VLSFO) + '</td><td class="n inv-m">' + _invMt(b.LSMGO) + '</td></tr>'; }).join('') +
+      '<tr class="inv-total"><td>Total</td><td class="n inv-v">' + _invMt(d.grades.VLSFO.rob) + '</td><td class="n inv-m">' + _invMt(d.grades.LSMGO.rob) + '</td></tr></tbody></table></div>'
       : '<div class="inv-empty">No barge is set up (Barge Fleet).</div>') + '</div>';
   // 2. Left on open deals
-  h += '<div class="card inv-detail"><div class="inv-h">2 · Left on open deals <span class="inv-hs">quantity bought less what was lifted (BL quantity); closed deals are not counted</span></div>' +
+  h += '<div class="card inv-detail inv-d-deal"><div class="inv-h"><span class="inv-num">2</span>Left on open deals <span class="inv-hs">quantity bought less what was lifted (BL quantity); closed deals are not counted</span></div>' +
     (d.deals.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-deal-tbl"><thead><tr><th>Deal</th><th>Grade</th><th class="n">Bought MT</th><th class="n">Lifted MT</th><th class="n">Left MT</th><th class="n">Scheduled to load MT</th></tr></thead><tbody>' +
       d.deals.map(function(x) {
-        return '<tr><td>' + esc(x.supplier || 'Deal') + (x.ref ? ' <span class="inv-dim">' + esc(x.ref) + '</span>' : '') + (x.terminal ? '<div class="inv-note">' + esc(x.terminal) + '</div>' : '') + '</td><td>' + x.grade + '</td><td class="n">' + _invMt(x.bought) + '</td><td class="n">' + _invMt(x.lifted) + '<div class="inv-note">' + x.liftings + ' lifting' + (x.liftings !== 1 ? 's' : '') + '</div></td><td class="n"><b>' + _invMt(x.left) + '</b>' + (x.over > 0 ? '<div class="inv-note bad">' + _invMt(x.over) + ' over</div>' : '') + '</td><td class="n">' + (x.scheduled > 0 ? _invMt(x.scheduled) : '<span class="inv-dim">—</span>') + '</td></tr>';
+        return '<tr><td>' + esc(x.supplier || 'Deal') + (x.ref ? ' <span class="inv-dim">' + esc(x.ref) + '</span>' : '') + (x.terminal ? '<div class="inv-note">' + esc(x.terminal) + '</div>' : '') + '</td><td><span class="inv-chip ' + (x.grade === 'LSMGO' ? 'm' : 'v') + '">' + x.grade + '</span></td><td class="n">' + _invMt(x.bought) + '</td><td class="n">' + _invMt(x.lifted) + '<div class="inv-note">' + x.liftings + ' lifting' + (x.liftings !== 1 ? 's' : '') + '</div></td><td class="n"><b>' + _invMt(x.left) + '</b>' + (x.over > 0 ? '<div class="inv-note bad">' + _invMt(x.over) + ' over</div>' : '') + '</td><td class="n">' + (x.scheduled > 0 ? _invMt(x.scheduled) : '<span class="inv-dim">—</span>') + '</td></tr>';
       }).join('') +
       '<tr class="inv-total"><td colspan="4">Total left — VLSFO ' + _invMt(d.grades.VLSFO.dealLeft) + ' MT · LSMGO ' + _invMt(d.grades.LSMGO.dealLeft) + ' MT</td><td class="n"></td><td class="n"></td></tr></tbody></table></div>'
       : '<div class="inv-empty">No open deal (Loading Deals).</div>') + '</div>';
   // 3. Sold — nominations to supply
-  h += '<div class="card inv-detail"><div class="inv-h">3 · Sold — nominations to supply <span class="inv-hs">every nomination not yet supplied; a range counts at its maximum; ON HOLD counts</span></div>' +
-    (d.noms.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-nom-tbl"><thead><tr><th>#</th><th>Vessel</th><th>ETA</th><th>Barge</th><th class="n">VLSFO MT</th><th class="n">LSMGO MT</th></tr></thead><tbody>' +
+  h += '<div class="card inv-detail inv-d-sold"><div class="inv-h"><span class="inv-num">3</span>Sold — nominations to supply <span class="inv-hs">every nomination not yet supplied; a range counts at its maximum; ON HOLD counts</span></div>' +
+    (d.noms.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl" id="inv-nom-tbl"><thead><tr><th>#</th><th>Vessel</th><th>ETA</th><th>Barge</th><th class="n inv-v">VLSFO MT</th><th class="n inv-m">LSMGO MT</th></tr></thead><tbody>' +
       d.noms.map(function(n, i) {
-        return '<tr data-nu="' + esc(n.nomUid) + '"' + (n.hold ? ' class="inv-hold"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(n.name) + (n.hold ? ' <span class="inv-hold-tag">ON HOLD</span>' + (n.hold.reason ? '<div class="inv-note">' + esc(n.hold.reason) + '</div>' : '') : '') + '</td><td>' + (n.etaTxt ? esc(n.etaTxt) : (n.lc ? 'Laycan ' + esc(n.lc) : '<span class="inv-dim">—</span>')) + '</td><td>' + (n.barge ? esc(n.barge) : '<span class="inv-dim">Auto</span>') + '</td><td class="n">' + _invNomQty(n, 'VLSFO') + '</td><td class="n">' + _invNomQty(n, 'LSMGO') + '</td></tr>';
+        return '<tr data-nu="' + esc(n.nomUid) + '"' + (n.hold ? ' class="inv-hold"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(n.name) + (n.hold ? ' <span class="inv-hold-tag">ON HOLD</span>' + (n.hold.reason ? '<div class="inv-note">' + esc(n.hold.reason) + '</div>' : '') : '') + '</td><td>' + (n.etaTxt ? esc(n.etaTxt) : (n.lc ? 'Laycan ' + esc(n.lc) : '<span class="inv-dim">—</span>')) + '</td><td>' + (n.barge ? esc(n.barge) : '<span class="inv-dim">Auto</span>') + '</td><td class="n inv-v">' + _invNomQty(n, 'VLSFO') + '</td><td class="n inv-m">' + _invNomQty(n, 'LSMGO') + '</td></tr>';
       }).join('') +
-      '<tr class="inv-total"><td colspan="4">Total sold</td><td class="n">' + _invMt(d.grades.VLSFO.sold) + '</td><td class="n">' + _invMt(d.grades.LSMGO.sold) + '</td></tr></tbody></table></div>'
+      '<tr class="inv-total"><td colspan="4">Total sold</td><td class="n inv-v">' + _invMt(d.grades.VLSFO.sold) + '</td><td class="n inv-m">' + _invMt(d.grades.LSMGO.sold) + '</td></tr></tbody></table></div>'
       : '<div class="inv-empty">No nomination is waiting to be supplied — everything in stock is unsold.</div>') + '</div>';
   h += '<div class="inv-foot">Worked out ' + esc(fmt24(d.at)) + ' from the live ROB, Loading Deals and Vessel Nominations. What was already supplied is not taken off again — it has left the ROB. A loading is counted once: on its deal until it is marked Completed, then in the ROB once the reload is recorded on the barge. Barge buffers are not deducted.</div>';
   el.innerHTML = h;
