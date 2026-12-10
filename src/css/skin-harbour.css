@@ -236,6 +236,7 @@ html[data-skin="harbour"] .dash-hero-wx .hwx-c i{font-style:normal;font-size:11p
 html[data-skin="harbour"] .dash-hero-wx .wx-arrow{width:12px;height:12px;margin-right:3px;color:#9EC3EA}
 html[data-skin="harbour"] .dash-hero-wx .hwx-old{grid-column:1/-1;font-size:10px;font-weight:700;color:#FFD38A}
 html[data-skin="harbour"] .dash-hero-wx.stale .hwx-c{opacity:.75}
+html[data-skin="harbour"] .dash-hero-wx.busy{cursor:progress}
 
 html[data-skin="harbour"] .kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-bottom:24px}
 html[data-skin="harbour"] #page-dashboard > .kpi-strip{margin-top:-62px;padding:0 22px;position:relative;z-index:1}

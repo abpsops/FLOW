@@ -38,8 +38,9 @@
         <button type="button" class="dash-hero-btn" onclick="showPage('schedule')">Open schedule</button>
       </div>
     </div>
-    <!-- wind / sea / swell at the two anchorages, filled by renderWeatherHero() (weather.js); a click opens the weather card -->
-    <button type="button" class="dash-hero-wx" id="dash-hero-wx" hidden aria-label="Wind, sea and swell at the anchorages — open the weather card" onclick="var c=document.getElementById('dash-weather-card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})"></button>
+    <!-- wind / sea / swell at the two anchorages (Open-Meteo forecast model), filled by renderWeather() in js/weather.js;
+         kept in this browser only, never in the workspace. A click asks for a fresh forecast. -->
+    <button type="button" class="dash-hero-wx" id="dash-hero-wx" hidden aria-label="Wind, sea and swell at the Fujairah and Khor Fakkan anchorages — refresh" onclick="refreshWeather(true)"></button>
   </section>
 
   <!-- Quick Actions — the common day-to-day tasks, one click from the landing page.
@@ -109,18 +110,6 @@
       <div class="kpi-chip-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
       <div class="kpi-chip-body"><span class="kpi-chip-value" style="font-size:13px;line-height:1.35" id="kpi-monthly">—</span><span class="kpi-chip-label" id="kpi-monthly-sub">VLSFO this month</span></div>
     </div>
-  </div>
-
-  <!-- Weather — wind, sea state and visibility at the two anchorages (Open-Meteo forecast
-       model; js/weather.js). Kept in this browser only, never in the workspace. -->
-  <div class="chart-card wx-card" id="dash-weather-card" style="margin-bottom:14px">
-    <div class="wx-head">
-      <div><div class="chart-title">Weather — Fujairah &amp; Khor Fakkan</div>
-        <div class="chart-subtitle" style="margin-bottom:0">Wind, sea state and visibility at the anchorages <span class="wx-status" id="dash-weather-status"></span></div></div>
-      <button type="button" class="tr-min-btn" id="dash-weather-refresh" onclick="refreshWeather(true)">Refresh</button>
-    </div>
-    <div class="wx-grid" id="dash-weather"><div class="wx-empty">Loading the forecast…</div></div>
-    <div class="wx-foot">Forecast model for planning — not a measurement. <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a> · <a href="https://www.ncm.ae/" target="_blank" rel="noopener noreferrer">Official UAE forecast and warnings (NCM)</a></div>
   </div>
 
   <!-- Fueling Status — live view of every scheduled vessel supply, bucketed
