@@ -79,7 +79,7 @@ const SUITES = [
   ['fix-calling-pdf-word', 'suites/fix2/calling-pdf-word.test.js', 'Calling Instructions PDF laid out as Word: logo at the right margin, address right-aligned, the template\'s fonts (Normal = Century, not the app font), Word line spacing (single = font line height, empty lines, at least), Tahoma look-alike'],
   ['fix-deals', 'suites/fix2/deals.test.js', 'Loading Deals: bulk purchases drawn down by loadings (BL quantity on completion), linked automatically, synced, closed/removed; What-if Planner gone'],
   ['fix-inventory', 'suites/fix2/inventory.test.js', 'Inventory (Planning): total stock (barge ROB + left on open deals), sold (nominations to supply, range at max, ON HOLD counted), unsold / oversold, a loading counted once, read-only'],
-  ['fix-weather', 'suites/fix2/weather.test.js', 'Dashboard weather card: Fujairah + Khor Fakkan anchorages from Open-Meteo (wind, gusts, waves, swell, visibility, next-24-h peaks), kept in the browser only, asks again after 30 min, service down / marine down, trader, real CSP'],
+  ['fix-weather', 'suites/fix2/weather.test.js', 'Dashboard weather card + the short wind / sea / swell strip in the banner: Fujairah + Khor Fakkan anchorages from Open-Meteo (wind, gusts, waves, swell, visibility, next-24-h peaks), kept in the browser only, asks again after 30 min, service down / marine down, trader, real CSP'],
   ['vessel-ids', 'suites/nominations/ids.test.js', 'IMO + MMSI on nominations: rules, card states, auto-move, look up, legacy move, sync, Needs Attention, warnings, placeholders, import'],
 ];
 

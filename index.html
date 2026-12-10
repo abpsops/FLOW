@@ -1862,6 +1862,23 @@ html[data-skin="harbour"] .dash-hero-btn{
 html[data-skin="harbour"] .dash-hero-btn:hover{background:rgba(255,255,255,.22)}
 html[data-skin="harbour"] .dash-hero-btn.primary{background:#FFFFFF;color:#0B3D6B;font-weight:800}
 html[data-skin="harbour"] .dash-hero-btn.primary:hover{background:#F2F6FB}
+/* wind / sea / swell, top right of the banner; it drops under the buttons when there is no room beside the title */
+html[data-skin="harbour"] .dash-hero{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px 28px}
+html[data-skin="harbour"] .dash-hero-body{flex:1 1 440px;min-width:0}
+html[data-skin="harbour"] .dash-hero-wx{
+  position:relative;flex:0 0 auto;max-width:100%;display:grid;grid-template-columns:repeat(4,auto);gap:5px 16px;align-items:baseline;
+  padding:11px 16px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);
+  color:#FFFFFF;font:inherit;text-align:left;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+}
+html[data-skin="harbour"] .dash-hero-wx[hidden]{display:none}
+html[data-skin="harbour"] .dash-hero-wx:hover{background:rgba(255,255,255,.16)}
+html[data-skin="harbour"] .dash-hero-wx .hwx-h{font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9EC3EA}
+html[data-skin="harbour"] .dash-hero-wx .hwx-p{font-size:11.5px;font-weight:800;letter-spacing:.1em;color:#9EC3EA}
+html[data-skin="harbour"] .dash-hero-wx .hwx-c{font-family:'DM Mono',monospace;font-size:14px;font-weight:600;white-space:nowrap}
+html[data-skin="harbour"] .dash-hero-wx .hwx-c i{font-style:normal;font-size:11px;font-weight:500;color:#C9DDF3}
+html[data-skin="harbour"] .dash-hero-wx .wx-arrow{width:12px;height:12px;margin-right:3px;color:#9EC3EA}
+html[data-skin="harbour"] .dash-hero-wx .hwx-old{grid-column:1/-1;font-size:10px;font-weight:700;color:#FFD38A}
+html[data-skin="harbour"] .dash-hero-wx.stale .hwx-c{opacity:.75}
 
 html[data-skin="harbour"] .kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-bottom:24px}
 html[data-skin="harbour"] #page-dashboard > .kpi-strip{margin-top:-62px;padding:0 22px;position:relative;z-index:1}
@@ -2209,6 +2226,8 @@ html[data-skin="harbour"] input[type="file"]::file-selector-button{background:#F
   html[data-skin="harbour"] .dash-hero-date{font-size:11px}
   html[data-skin="harbour"] .dash-hero-waves{height:150px}
   html[data-skin="harbour"] .dash-hero-btn{min-height:40px;padding:0 14px;font-size:13px}
+  html[data-skin="harbour"] .dash-hero-wx{gap:4px 12px;padding:9px 12px 10px}
+  html[data-skin="harbour"] .dash-hero-wx .hwx-c{font-size:12.5px}
   html[data-skin="harbour"] .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   html[data-skin="harbour"] #page-dashboard > .kpi-strip{margin-top:-44px;padding:0 10px}
   html[data-skin="harbour"] .kpi-chip{padding:14px 14px;border-radius:18px;gap:8px 6px}
@@ -3122,6 +3141,8 @@ function flowWelcomeGo(pageId) {
         <button type="button" class="dash-hero-btn" onclick="showPage('schedule')">Open schedule</button>
       </div>
     </div>
+    <!-- wind / sea / swell at the two anchorages, filled by renderWeatherHero() (weather.js); a click opens the weather card -->
+    <button type="button" class="dash-hero-wx" id="dash-hero-wx" hidden aria-label="Wind, sea and swell at the anchorages — open the weather card" onclick="var c=document.getElementById('dash-weather-card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})"></button>
   </section>
 
   <!-- Quick Actions — the common day-to-day tasks, one click from the landing page.
@@ -10939,7 +10960,29 @@ function _wxPlaceHtml(p) {
     (peaks.length ? '<div class="wx-next">Next 24 h: ' + peaks.join(' · ') + '</div>' : '') +
   '</div>';
 }
+// The same figures in short form, top right of the Dashboard banner: wind, sea (all waves) and swell per anchorage.
+function renderWeatherHero() {
+  const el = document.getElementById('dash-hero-wx'); if (!el) return;
+  if (!_wx || !_wx.air) { el.hidden = true; el.innerHTML = ''; return; }
+  const old = Date.now() - _wx.at > _WX_OLD_MS, stale = old || _wxFailed;
+  const cell = function(key, html) { return '<span class="hwx-c" data-wx-hero="' + key + '">' + html + '</span>'; };
+  let h = '<span class="hwx-h"></span><span class="hwx-h">Wind</span><span class="hwx-h">Sea</span><span class="hwx-h">Swell</span>';
+  _WX_PLACES.forEach(function(p) {
+    const a = _wx.air[p.key], s = (_wx.sea || {})[p.key];
+    h += '<span class="hwx-p">' + esc(p.key) + '</span>' +
+      cell(p.key + '-wind', a ? _wxArrow(a.dir) + _wxFix(a.wind, 0) + ' kn' + (a.dir != null ? ' <i>' + _wxCompass(a.dir) + '</i>' : '') : '—') +
+      cell(p.key + '-sea', s && s.wave != null ? _wxFix(s.wave, 1) + ' m' : '—') +
+      cell(p.key + '-swell', s && s.swell != null ? _wxArrow(s.swellDir) + _wxFix(s.swell, 1) + ' m' + (s.swellDir != null ? ' <i>' + _wxCompass(s.swellDir) + '</i>' : '') : '—');
+  });
+  const first = (_wx.air[_WX_PLACES[0].key] || {}).time || '';
+  if (stale) h += '<span class="hwx-old">' + (old ? 'old forecast' : 'could not refresh') + ' · ' + fmt24(new Date(_wx.at)) + '</span>';
+  el.innerHTML = h;
+  el.title = (first ? 'Forecast for ' + first.slice(11, 16) + ' UAE · ' : '') + 'updated ' + fmt24(new Date(_wx.at)) + ' · Open-Meteo — click for the weather card';
+  el.classList.toggle('stale', stale);
+  el.hidden = false;
+}
 function renderWeather() {
+  renderWeatherHero();
   const el = document.getElementById('dash-weather'); if (!el) return;
   const st = document.getElementById('dash-weather-status'), btn = document.getElementById('dash-weather-refresh');
   if (btn) { btn.disabled = _wxBusy; btn.textContent = _wxBusy ? 'Updating…' : 'Refresh'; }

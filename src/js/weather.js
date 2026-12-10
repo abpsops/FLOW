@@ -130,7 +130,29 @@ function _wxPlaceHtml(p) {
     (peaks.length ? '<div class="wx-next">Next 24 h: ' + peaks.join(' · ') + '</div>' : '') +
   '</div>';
 }
+// The same figures in short form, top right of the Dashboard banner: wind, sea (all waves) and swell per anchorage.
+function renderWeatherHero() {
+  const el = document.getElementById('dash-hero-wx'); if (!el) return;
+  if (!_wx || !_wx.air) { el.hidden = true; el.innerHTML = ''; return; }
+  const old = Date.now() - _wx.at > _WX_OLD_MS, stale = old || _wxFailed;
+  const cell = function(key, html) { return '<span class="hwx-c" data-wx-hero="' + key + '">' + html + '</span>'; };
+  let h = '<span class="hwx-h"></span><span class="hwx-h">Wind</span><span class="hwx-h">Sea</span><span class="hwx-h">Swell</span>';
+  _WX_PLACES.forEach(function(p) {
+    const a = _wx.air[p.key], s = (_wx.sea || {})[p.key];
+    h += '<span class="hwx-p">' + esc(p.key) + '</span>' +
+      cell(p.key + '-wind', a ? _wxArrow(a.dir) + _wxFix(a.wind, 0) + ' kn' + (a.dir != null ? ' <i>' + _wxCompass(a.dir) + '</i>' : '') : '—') +
+      cell(p.key + '-sea', s && s.wave != null ? _wxFix(s.wave, 1) + ' m' : '—') +
+      cell(p.key + '-swell', s && s.swell != null ? _wxArrow(s.swellDir) + _wxFix(s.swell, 1) + ' m' + (s.swellDir != null ? ' <i>' + _wxCompass(s.swellDir) + '</i>' : '') : '—');
+  });
+  const first = (_wx.air[_WX_PLACES[0].key] || {}).time || '';
+  if (stale) h += '<span class="hwx-old">' + (old ? 'old forecast' : 'could not refresh') + ' · ' + fmt24(new Date(_wx.at)) + '</span>';
+  el.innerHTML = h;
+  el.title = (first ? 'Forecast for ' + first.slice(11, 16) + ' UAE · ' : '') + 'updated ' + fmt24(new Date(_wx.at)) + ' · Open-Meteo — click for the weather card';
+  el.classList.toggle('stale', stale);
+  el.hidden = false;
+}
 function renderWeather() {
+  renderWeatherHero();
   const el = document.getElementById('dash-weather'); if (!el) return;
   const st = document.getElementById('dash-weather-status'), btn = document.getElementById('dash-weather-refresh');
   if (btn) { btn.disabled = _wxBusy; btn.textContent = _wxBusy ? 'Updating…' : 'Refresh'; }

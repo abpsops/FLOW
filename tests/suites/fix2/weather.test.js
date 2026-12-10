@@ -32,6 +32,15 @@ const view = page => page.evaluate(() => {
     arrow: (document.querySelector('.wx-place[data-wx="FUJ"] .wx-stat.wind .wx-arrow') || { style: {} }).style.transform || '',
     foot: Array.from(document.querySelectorAll('#dash-weather-card .wx-foot a')).map(a => a.href + '|' + a.target + '|' + a.rel), cache: localStorage.getItem('flow_weather_v1') };
 });
+// the short strip in the Dashboard banner (shown under the Harbour skin; filled in both)
+const hero = page => page.evaluate(() => {
+  const el = document.getElementById('dash-hero-wx');
+  const t = k => { const e = el.querySelector('[data-wx-hero="' + k + '"]'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
+  const out = { hidden: el.hidden, stale: el.classList.contains('stale'), text: el.textContent.replace(/\s+/g, ' ').trim(), title: el.title, inHero: !!el.closest('#dash-hero'),
+    arrow: (el.querySelector('[data-wx-hero="FUJ-swell"] .wx-arrow') || { style: {} }).style.transform || '' };
+  ['FUJ', 'KFK'].forEach(k => ['wind', 'sea', 'swell'].forEach(f => { out[k + '-' + f] = t(k + '-' + f); }));
+  return out;
+});
 const wait = async (page, f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < (ms || 6000)) { if (await page.evaluate(f)) return true; await sleep(100); } return false; };
 const filled = page => wait(page, () => !!document.querySelector('.wx-place[data-wx="FUJ"] .wx-stat') && !_wxBusy);
 const idle = page => wait(page, () => !_wxBusy);
@@ -98,6 +107,8 @@ const idle = page => wait(page, () => !_wxBusy);
     const A = await openT(db);
     await wait(A.page, () => _wxFailed && !_wxBusy);
     const s = await view(A.page);
+    const h0 = await hero(A.page);
+    check('W3 no data yet: the banner strip stays hidden and empty', h0.hidden && h0.text === '', h0);
     check('W3 no data yet: a plain message, no tiles, no figures invented', /could not be loaded/.test(s.empty) && !s.fuj && s.wind === null, s);
     const n1 = db.wxLog.length;
     await A.page.evaluate(() => { refreshDashboard(); showPage('nominations'); showPage('dashboard'); });
@@ -138,12 +149,47 @@ const idle = page => wait(page, () => !_wxBusy);
     check('W5 under the Content-Security-Policy of vercel.json both hosts are allowed (connect-src) and the card fills', /connect-src[^;]*https:\/\/api\.open-meteo\.com[^;]*https:\/\/marine-api\.open-meteo\.com/.test(CSP) && /^16 kn$/.test(c.wind) && /^0\.5 m$/.test(c.wave) && viol.length === 0, [c.wind, c.wave, viol]);
   });
 
+  await scenario('W7 the short strip in the Dashboard banner', async (openT) => {
+    const db = mkDb();
+    const A = await openT(db);
+    await filled(A.page);
+    const h = await hero(A.page);
+    check('W7 wind, sea and swell for both anchorages, in the banner', h.inHero && !h.hidden && !h.stale && h['FUJ-wind'] === '16 kn W' && h['FUJ-sea'] === '0.5 m' && h['FUJ-swell'] === '0.2 m ESE' && h['KFK-wind'] === '16 kn W' && h['KFK-sea'] === '0.6 m' && h['KFK-swell'] === '0.2 m ESE', h);
+    check('W7 the swell arrow points where the swell is going (from 114° → 294°); the forecast time and source are in the tooltip', h.arrow === 'rotate(294deg)' && /Forecast for \d\d:\d\d UAE/.test(h.title) && /Open-Meteo/.test(h.title), [h.arrow, h.title]);
+    const vis = await A.page.evaluate(() => { document.documentElement.setAttribute('data-skin', 'harbour'); const el = document.getElementById('dash-hero-wx'), r = el.getBoundingClientRect(), hr = document.getElementById('dash-hero').getBoundingClientRect(), tr = document.getElementById('dash-hero-title').getBoundingClientRect();
+      return { shown: getComputedStyle(el).display !== 'none' && r.width > 0, inside: r.left >= hr.left && r.right <= hr.right + 1 && r.top >= hr.top, clear: r.left >= tr.right || r.top >= tr.bottom }; });
+    check('W7 Harbour skin: the strip is visible inside the banner and does not cover the title', vis.shown && vis.inside && vis.clear, vis);
+    await A.page.setViewportSize({ width: 390, height: 800 }); await sleep(300);
+    const mob = await A.page.evaluate(() => { const r = document.getElementById('dash-hero-wx').getBoundingClientRect(), hr = document.getElementById('dash-hero').getBoundingClientRect(), br = document.querySelector('.dash-hero-actions').getBoundingClientRect();
+      return { fits: r.left >= hr.left && r.right <= hr.right + 1, under: r.top >= br.bottom, w: Math.round(r.width) }; });
+    check('W7 on a phone it sits under the buttons and fits the banner', mob.fits && mob.under, mob);
+    await A.page.setViewportSize({ width: 1280, height: 800 });
+    await A.page.evaluate(() => document.getElementById('dash-hero-wx').click());
+    await sleep(900);
+    const seen = await A.page.evaluate(() => { const r = document.getElementById('dash-weather-card').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; });
+    check('W7 a click brings the full weather card into view', seen, seen);
+    // only the marine service down → wind stays, sea and swell show a dash
+    const db2 = mkDb(); db2.weather = 'fail-sea';
+    const B = await openT(db2);
+    await filled(B.page);
+    const b = await hero(B.page);
+    check('W7 marine service down: wind is shown, sea and swell are "—" (nothing invented)', b['FUJ-wind'] === '16 kn W' && b['FUJ-sea'] === '—' && b['FUJ-swell'] === '—' && !b.hidden, b);
+    // a refresh that fails keeps the last figures, marked
+    db.weather = 'fail';
+    await A.page.evaluate(() => refreshWeather(true));
+    await wait(A.page, () => _wxFailed && !_wxBusy);
+    const f = await hero(A.page);
+    check('W7 refresh failed: the last figures stay, marked "could not refresh"', f['FUJ-wind'] === '16 kn W' && f.stale && /could not refresh/.test(f.text), f);
+  });
+
   await scenario('W6 behind the login gate', async () => {
     const db = mkDb();
     const G = await H.openApp(browser, db, { appDir: H.APP_DIR, uid: 'user-operator', signedOut: true });
     await sleep(800);
     const g = await G.page.evaluate(() => ({ gate: getComputedStyle(document.getElementById('operator-gate')).display, key: localStorage.getItem('flow_weather_v1') }));
     check('W6 signed out: the forecast is not asked for and nothing is stored on the device', g.gate !== 'none' && db.wxLog.length === 0 && g.key === null, [g.gate, db.wxLog.length, g.key]);
+    const gh = await hero(G.page);
+    check('W6 signed out: the banner strip is empty', gh.hidden && gh.text === '', gh);
     await G.ctx.close();
   });
 
