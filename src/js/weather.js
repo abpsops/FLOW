@@ -61,6 +61,8 @@ async function refreshWeather(force, isRetry) {
   if (!_wx) _wx = _wxCacheRead();
   renderWeather();
   if (_wxBusy) return;
+  // the Dashboard is drawn behind the login gate too: nothing is asked (or stored) before sign-in
+  if (typeof _abpsAppStarted !== 'undefined' && !_abpsAppStarted) return;
   if (!force && _wx && Date.now() - _wx.at < _WX_FRESH_MS) return;
   // the Dashboard redraws often: after a failure it does not ask again by itself for 5 min
   if (!force && Date.now() - _wxTriedAt < 5 * 60000) return;

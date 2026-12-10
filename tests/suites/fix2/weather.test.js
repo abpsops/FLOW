@@ -138,6 +138,15 @@ const idle = page => wait(page, () => !_wxBusy);
     check('W5 under the Content-Security-Policy of vercel.json both hosts are allowed (connect-src) and the card fills', /connect-src[^;]*https:\/\/api\.open-meteo\.com[^;]*https:\/\/marine-api\.open-meteo\.com/.test(CSP) && /^16 kn$/.test(c.wind) && /^0\.5 m$/.test(c.wave) && viol.length === 0, [c.wind, c.wave, viol]);
   });
 
+  await scenario('W6 behind the login gate', async () => {
+    const db = mkDb();
+    const G = await H.openApp(browser, db, { appDir: H.APP_DIR, uid: 'user-operator', signedOut: true });
+    await sleep(800);
+    const g = await G.page.evaluate(() => ({ gate: getComputedStyle(document.getElementById('operator-gate')).display, key: localStorage.getItem('flow_weather_v1') }));
+    check('W6 signed out: the forecast is not asked for and nothing is stored on the device', g.gate !== 'none' && db.wxLog.length === 0 && g.key === null, [g.gate, db.wxLog.length, g.key]);
+    await G.ctx.close();
+  });
+
   await browser.close();
   console.log(`\nweather: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
