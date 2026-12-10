@@ -38,6 +38,8 @@
         <button type="button" class="dash-hero-btn" onclick="showPage('schedule')">Open schedule</button>
       </div>
     </div>
+    <!-- wind / sea / swell at the two anchorages, filled by renderWeatherHero() (weather.js); a click opens the weather card -->
+    <button type="button" class="dash-hero-wx" id="dash-hero-wx" hidden aria-label="Wind, sea and swell at the anchorages — open the weather card" onclick="var c=document.getElementById('dash-weather-card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})"></button>
   </section>
 
   <!-- Quick Actions — the common day-to-day tasks, one click from the landing page.

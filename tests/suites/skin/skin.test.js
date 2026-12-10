@@ -14,7 +14,7 @@ const J = JSON.stringify;
   let r = await pg.evaluate(() => [document.documentElement.dataset.skin, document.documentElement.dataset.theme, Chart.defaults.color, _chartTextColor(), getComputedStyle(document.getElementById('theme-toggle-btn')).display, document.getElementById('skin-toggle-label').textContent, localStorage.getItem('flow-skin'), localStorage.getItem('flow-theme')]);
   ok('default harbour/light, harbour chart colours, theme toggle hidden, no skin pref written, flow-theme kept', J(r) === J(['harbour', 'light', '#5B6E86', '#5B6E86', 'none', 'Classic look', null, 'dark']), r);
   ok('harbour tokens (ground, surface, text)', J([await css(pg, '--bg'), await css(pg, '--surface'), await css(pg, '--text')]) === J(['#EEF2F7', '#FFFFFF', '#13233A']));
-  ok('hero banner visible in harbour', await disp(pg, 'dash-hero') === 'block');
+  ok('hero banner visible in harbour', await disp(pg, 'dash-hero') === 'flex');
   r = await pg.evaluate(() => { _lastSched = [{ bargeStart: new Date().toISOString(), name: 'X <b>' }]; refreshDashboard(); const t = document.getElementById('dash-hero-title'); return [t.textContent, t.children.length, document.getElementById('dash-hero-date').textContent]; });
   ok('hero headline from live data, text only', /^Good (morning|afternoon|evening) — 1 supply today, /.test(r[0]) && r[1] === 0 && /FUJAIRAH$/.test(r[2]), r);
   await pg.emulateMedia({ media: 'print' });
