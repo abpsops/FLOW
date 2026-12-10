@@ -233,6 +233,7 @@ html[data-skin="harbour"] .dash-hero-wx .hwx-h{font-size:9.5px;font-weight:700;l
 html[data-skin="harbour"] .dash-hero-wx .hwx-p{font-size:11.5px;font-weight:800;letter-spacing:.1em;color:#9EC3EA}
 html[data-skin="harbour"] .dash-hero-wx .hwx-c{font-family:'DM Mono',monospace;font-size:14px;font-weight:600;white-space:nowrap}
 html[data-skin="harbour"] .dash-hero-wx .hwx-c i{font-style:normal;font-size:11px;font-weight:500;color:#C9DDF3}
+html[data-skin="harbour"] .dash-hero-wx .hwx-c i.hwx-g{font-size:10px;font-weight:700;color:#9EC3EA}
 html[data-skin="harbour"] .dash-hero-wx .wx-arrow{width:12px;height:12px;margin-right:3px;color:#9EC3EA}
 html[data-skin="harbour"] .dash-hero-wx .hwx-old{grid-column:1/-1;font-size:10px;font-weight:700;color:#FFD38A}
 html[data-skin="harbour"] .dash-hero-wx.stale .hwx-c{opacity:.75}

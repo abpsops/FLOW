@@ -251,7 +251,7 @@ async function launch() {
 
 /* The answers of the two Open-Meteo APIs for the two anchorages (Fujairah, Khor Fakkan), as
    received on 10 Dec 2026 (24 hourly values instead of the 6 asked then). kind: 'air' | 'sea'. */
-function weatherFixture(kind) {
+function weatherFixture(kind, url) {
   const hours = Array.from({ length: 24 }, (_, i) => { const d = 10 + Math.floor((10 + i) / 24), h = (10 + i) % 24; return '2026-12-' + d + 'T' + String(h).padStart(2, '0') + ':00'; });
   const ramp = (from, to, peakAt) => hours.map((_, i) => Math.round((from + (to - from) * (1 - Math.abs(i - peakAt) / 24)) * 100) / 100);
   const base = (lat, lon, extra) => Object.assign({ latitude: lat, longitude: lon, generationtime_ms: 0.1, utc_offset_seconds: 14400, timezone: 'Asia/Dubai', timezone_abbreviation: 'GMT+4', elevation: 0 }, extra);
@@ -265,6 +265,12 @@ function weatherFixture(kind) {
   }
   const units = { time: 'iso8601', interval: 'seconds', temperature_2m: '°C', wind_speed_10m: 'kn', wind_direction_10m: '°', wind_gusts_10m: 'kn', weather_code: 'wmo code', visibility: 'm' };
   const one = (lat, lon, c, peak, extra) => base(lat, lon, Object.assign({ current_units: units, current: Object.assign({ time: '2026-12-10T10:30', interval: 900 }, c), hourly_units: { time: 'iso8601', wind_gusts_10m: 'kn' }, hourly: { time: hours, wind_gusts_10m: ramp(22, peak, 5) } }, extra));
+  // cell_selection=sea: the grid point on the water at the anchorage (the answers of 10 Dec 2026 12:15 UAE);
+  // without it the service answers for a point on shore, about 0.1° further west
+  if (/[?&]cell_selection=sea(&|$)/.test(url || '')) return [
+    one(25.178228, 56.444767, { time: '2026-12-10T12:15', wind_speed_10m: 16.8, wind_direction_10m: 281, wind_gusts_10m: 22.4 }, 27.4),
+    one(25.341145, 56.43062, { time: '2026-12-10T12:15', wind_speed_10m: 18.0, wind_direction_10m: 280, wind_gusts_10m: 24.7 }, 30.1, { location_id: 1 }),
+  ];
   return [
     one(25.167046, 56.35093, { temperature_2m: 24.0, wind_speed_10m: 15.6, wind_direction_10m: 272, wind_gusts_10m: 23.9, weather_code: 0, visibility: 32480 }, 27.4),
     one(25.433947, 56.330856, { temperature_2m: 24.8, wind_speed_10m: 16.4, wind_direction_10m: 280, wind_gusts_10m: 27.0, weather_code: 3, visibility: 32880 }, 30.1, { location_id: 1 }),
@@ -332,7 +338,7 @@ async function openApp(browser, db, opts) {
       const hdr = { 'access-control-allow-origin': '*', 'content-type': 'application/json; charset=utf-8' };
       if (mode === 'abort') return route.abort();
       if (mode === 'fail' || (mode === 'fail-sea' && kind === 'sea')) return route.fulfill({ status: 503, body: '{"error":true,"reason":"unavailable"}', headers: hdr });
-      return route.fulfill({ status: 200, body: JSON.stringify(typeof mode === 'function' ? mode(kind, url) : weatherFixture(kind)), headers: hdr });
+      return route.fulfill({ status: 200, body: JSON.stringify(typeof mode === 'function' ? mode(kind, url) : weatherFixture(kind, url)), headers: hdr });
     }
     if (/^(data|blob):/.test(url)) return route.continue();
     if (opts.allowUnknown) return route.continue();
