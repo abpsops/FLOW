@@ -109,6 +109,18 @@
     </div>
   </div>
 
+  <!-- Weather — wind, sea state and visibility at the two anchorages (Open-Meteo forecast
+       model; js/weather.js). Kept in this browser only, never in the workspace. -->
+  <div class="chart-card wx-card" id="dash-weather-card" style="margin-bottom:14px">
+    <div class="wx-head">
+      <div><div class="chart-title">Weather — Fujairah &amp; Khor Fakkan</div>
+        <div class="chart-subtitle" style="margin-bottom:0">Wind, sea state and visibility at the anchorages <span class="wx-status" id="dash-weather-status"></span></div></div>
+      <button type="button" class="tr-min-btn" id="dash-weather-refresh" onclick="refreshWeather(true)">Refresh</button>
+    </div>
+    <div class="wx-grid" id="dash-weather"><div class="wx-empty">Loading the forecast…</div></div>
+    <div class="wx-foot">Forecast model for planning — not a measurement. <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a> · <a href="https://www.ncm.ae/" target="_blank" rel="noopener noreferrer">Official UAE forecast and warnings (NCM)</a></div>
+  </div>
+
   <!-- Fueling Status — live view of every scheduled vessel supply, bucketed
        by whether it's still waiting to start, actively fueling right now,
        or completed. Placed right after the KPI strip (the "at a glance"

@@ -249,6 +249,28 @@ async function launch() {
   return chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 }
 
+/* The answers of the two Open-Meteo APIs for the two anchorages (Fujairah, Khor Fakkan), as
+   received on 10 Dec 2026 (24 hourly values instead of the 6 asked then). kind: 'air' | 'sea'. */
+function weatherFixture(kind) {
+  const hours = Array.from({ length: 24 }, (_, i) => { const d = 10 + Math.floor((10 + i) / 24), h = (10 + i) % 24; return '2026-12-' + d + 'T' + String(h).padStart(2, '0') + ':00'; });
+  const ramp = (from, to, peakAt) => hours.map((_, i) => Math.round((from + (to - from) * (1 - Math.abs(i - peakAt) / 24)) * 100) / 100);
+  const base = (lat, lon, extra) => Object.assign({ latitude: lat, longitude: lon, generationtime_ms: 0.1, utc_offset_seconds: 14400, timezone: 'Asia/Dubai', timezone_abbreviation: 'GMT+4', elevation: 0 }, extra);
+  if (kind === 'sea') {
+    const units = { time: 'iso8601', interval: 'seconds', wave_height: 'm', wave_direction: '°', wave_period: 's', swell_wave_height: 'm', swell_wave_direction: '°', swell_wave_period: 's' };
+    const one = (lat, lon, c, peak, extra) => base(lat, lon, Object.assign({ current_units: units, current: Object.assign({ time: '2026-12-10T10:30', interval: 900 }, c), hourly_units: { time: 'iso8601', wave_height: 'm' }, hourly: { time: hours, wave_height: ramp(0.5, peak, 8) } }, extra));
+    return [
+      one(25.208336, 56.458344, { wave_height: 0.54, wave_direction: 270, wave_period: 3.6, swell_wave_height: 0.22, swell_wave_direction: 114, swell_wave_period: 5.2 }, 0.9),
+      one(25.375, 56.458344, { wave_height: 0.56, wave_direction: 268, wave_period: 3.55, swell_wave_height: 0.22, swell_wave_direction: 116, swell_wave_period: 5.15 }, 1.2, { location_id: 1 }),
+    ];
+  }
+  const units = { time: 'iso8601', interval: 'seconds', temperature_2m: '°C', wind_speed_10m: 'kn', wind_direction_10m: '°', wind_gusts_10m: 'kn', weather_code: 'wmo code', visibility: 'm' };
+  const one = (lat, lon, c, peak, extra) => base(lat, lon, Object.assign({ current_units: units, current: Object.assign({ time: '2026-12-10T10:30', interval: 900 }, c), hourly_units: { time: 'iso8601', wind_gusts_10m: 'kn' }, hourly: { time: hours, wind_gusts_10m: ramp(22, peak, 5) } }, extra));
+  return [
+    one(25.167046, 56.35093, { temperature_2m: 24.0, wind_speed_10m: 15.6, wind_direction_10m: 272, wind_gusts_10m: 23.9, weather_code: 0, visibility: 32480 }, 27.4),
+    one(25.433947, 56.330856, { temperature_2m: 24.8, wind_speed_10m: 16.4, wind_direction_10m: 280, wind_gusts_10m: 27.0, weather_code: 3, visibility: 32880 }, 30.1, { location_id: 1 }),
+  ];
+}
+
 /* opts: appDir (default H.APP_DIR), uid ('user-operator'), signedOut (false),
    localStorage ({key: value} seeded before load), viewport, timezoneId ('Asia/Dubai'),
    offline (false), csp (Content-Security-Policy header value for index.html),
@@ -300,6 +322,18 @@ async function openApp(browser, db, opts) {
       }
     }
     if (/fonts\.(googleapis|gstatic)\.com/.test(url)) return route.fulfill({ status: 200, body: '', headers: { 'content-type': 'text/css' } });
+    // Open-Meteo (the Dashboard weather card): a fixed answer in the real shape, so every suite is
+    // deterministic and offline. db.weather: 'fail' (HTTP 503), 'abort' (connection dropped),
+    // 'fail-sea' (only the marine API fails) or a function (kind, url) → body; db.wxLog collects the URLs.
+    const wx = url.match(/^https:\/\/(api|marine-api)\.open-meteo\.com\//);
+    if (wx) {
+      const kind = wx[1] === 'api' ? 'air' : 'sea', mode = db.weather;
+      if (db.wxLog) db.wxLog.push(url);
+      const hdr = { 'access-control-allow-origin': '*', 'content-type': 'application/json; charset=utf-8' };
+      if (mode === 'abort') return route.abort();
+      if (mode === 'fail' || (mode === 'fail-sea' && kind === 'sea')) return route.fulfill({ status: 503, body: '{"error":true,"reason":"unavailable"}', headers: hdr });
+      return route.fulfill({ status: 200, body: JSON.stringify(typeof mode === 'function' ? mode(kind, url) : weatherFixture(kind)), headers: hdr });
+    }
     if (/^(data|blob):/.test(url)) return route.continue();
     if (opts.allowUnknown) return route.continue();
     errors.push('BLOCKED external request: ' + url);
@@ -359,4 +393,4 @@ async function openApp(browser, db, opts) {
   return { ctx, page, errors, trail };
 }
 
-module.exports = { APP_DIR, CDN_MAP, createDb, handle, handleAndBroadcast, launch, openApp };
+module.exports = { APP_DIR, CDN_MAP, createDb, handle, handleAndBroadcast, launch, openApp, weatherFixture };

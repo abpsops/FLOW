@@ -290,6 +290,7 @@ function refreshDashboard() {
   // leave every widget after it blank.
   _dashSafe('charts',   () => renderDashCharts(savedRecs, []));
   _dashSafe('fueling',  () => renderDashFuelingStatus());
+  _dashSafe('weather',  () => { refreshWeather(false); });
   _dashSafe('fleet',    () => renderDashFleetStatus());
   _dashSafe('reload planner', renderDashReloadPlanner);
   _dashSafe('watchlist',() => renderTrackRecordWatchlist());

@@ -207,3 +207,34 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .inv-hold td{background:var(--red-lt)}
 .inv-hold-tag{font-size:9px;font-weight:800;letter-spacing:.05em;color:#fff;background:var(--red);border-radius:4px;padding:1px 5px;vertical-align:middle}
 .inv-foot{font-size:11px;color:var(--sub);margin:4px 2px 18px}
+
+/* Weather card (Dashboard) */
+.wx-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.wx-status{margin-left:6px;color:var(--sub)}
+.wx-status.warn{color:var(--amber);font-weight:700}
+.wx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.wx-place{border:1px solid var(--azure-bd);border-radius:14px;overflow:hidden;background:var(--surface)}
+.wx-place-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;color:#fff;background:linear-gradient(120deg,#0E7A9B 0%,#2C5FA8 100%)}
+.wx-place[data-wx="KFK"] .wx-place-head{background:linear-gradient(120deg,#147A58 0%,#0E7A9B 100%)}
+.wx-name{font-size:14px;font-weight:800;letter-spacing:.01em}
+.wx-sub{font-size:10.5px;opacity:.9;margin-top:1px}
+.wx-now{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.wx-icon{font-size:24px;line-height:1}
+.wx-temp{font-family:'DM Mono',monospace;font-size:20px;font-weight:600}
+.wx-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px}
+.wx-stat{border-radius:10px;padding:8px 10px;min-width:0;border:1px solid;border-left-width:4px}
+.wx-stat.wind{background:var(--azure-lt);border-color:var(--azure-bd);border-left-color:var(--azure);--wx:var(--azure)}
+.wx-stat.sea{background:var(--fuel-v-lt);border-color:var(--fuel-v-bd);border-left-color:var(--fuel-v);--wx:var(--fuel-v)}
+.wx-stat.vis{background:var(--purple-lt);border-color:var(--purple-bd);border-left-color:var(--purple);--wx:var(--purple)}
+.wx-stat-l{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--wx)}
+.wx-stat-v{font-family:'DM Mono',monospace;font-size:19px;font-weight:600;color:var(--wx);line-height:1.3;white-space:nowrap}
+.wx-unit{font-size:11px;font-weight:500}
+.wx-stat-n{font-size:10.5px;color:var(--sub);line-height:1.35}
+.wx-stat-n b{color:var(--text)}
+.wx-arrow{vertical-align:-1px;margin-right:4px}
+.wx-next{font-size:11px;color:var(--sub);padding:0 12px 10px}
+.wx-next b{color:var(--text)}
+.wx-empty{font-size:12px;color:var(--muted);text-align:center;padding:18px;grid-column:1/-1}
+.wx-foot{font-size:10px;color:var(--muted);margin-top:10px}
+.wx-foot a{color:var(--azure)}
+@media (max-width:520px){.wx-stats{grid-template-columns:1fr 1fr}.wx-stat.vis{grid-column:1/-1}}
