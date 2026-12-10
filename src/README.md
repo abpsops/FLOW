@@ -87,7 +87,7 @@ styles, body, pages, modals and the script blocks, in page order.
 | `loadings.js` | Loading page: terminal loadings, durations, conflicts |
 | `deals.js` | Loading Deals: bulk purchases, BL quantity, drawdown |
 | `inventory.js` | Inventory (Planning): sold and unsold stock — barge ROB + open deals − nominations to supply |
-| `weather.js` | Dashboard weather card and the banner strip (wind / sea / swell): Fujairah + Khor Fakkan anchorages from Open-Meteo (browser-only cache) |
+| `weather.js` | Dashboard banner strip: wind / sea / swell at the Fujairah + Khor Fakkan anchorages from Open-Meteo (browser-only cache) |
 | `loading-report.js` | Monthly loading report (Excel / PDF): per supplier, per date, each lifting |
 | `barge-tracking.js` | Barge Tracking report uploads |
 | `state.js` | `captureCurrentState()` / `applyState()`, force push / pull |

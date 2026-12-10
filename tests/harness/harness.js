@@ -322,7 +322,7 @@ async function openApp(browser, db, opts) {
       }
     }
     if (/fonts\.(googleapis|gstatic)\.com/.test(url)) return route.fulfill({ status: 200, body: '', headers: { 'content-type': 'text/css' } });
-    // Open-Meteo (the Dashboard weather card): a fixed answer in the real shape, so every suite is
+    // Open-Meteo (the weather strip in the Dashboard banner): a fixed answer in the real shape, so every suite is
     // deterministic and offline. db.weather: 'fail' (HTTP 503), 'abort' (connection dropped),
     // 'fail-sea' (only the marine API fails) or a function (kind, url) → body; db.wxLog collects the URLs.
     const wx = url.match(/^https:\/\/(api|marine-api)\.open-meteo\.com\//);
