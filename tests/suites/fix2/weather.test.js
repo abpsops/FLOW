@@ -4,8 +4,9 @@
    card further down, "I don't want it here … just this is fine")
    Open-Meteo, no key: forecast API (wind) + marine API (waves, swell). The harness answers
    both hosts with the real answers of 10 Dec 2026.
-   • one line per anchorage: wind (kn, direction), sea (m), swell (m, direction); one request per
-     API for both places; the large card is gone from the Dashboard
+   • one line per anchorage: wind (kn, G gusts, direction), sea (m), swell (m, direction); one request
+     per API for both places, the forecast for the grid point on the water (cell_selection=sea:
+     "the wind in the FUJ anchorage is 29 knots now, why is it not showing"); the large card is gone
    • kept in this browser only: no workspace write; a fresh answer (< 30 min) is not asked again,
      a click asks at once, an old one is asked again
    • the API down: the strip stays hidden; with an earlier answer it stays, marked "could not refresh"
@@ -60,15 +61,15 @@ const idle = page => wait(page, () => !_wxBusy);
     const w0 = U.writes(db, 'user-operator').length;
     const h = await hero(A.page);
     const air = db.wxLog.filter(u => /\/\/api\.open-meteo\.com\/v1\/forecast/.test(u)), sea = db.wxLog.filter(u => /\/\/marine-api\.open-meteo\.com\/v1\/marine/.test(u));
-    check('W1 one request per API, both anchorages in each, knots, UAE time, only the figures shown, no key', air.length === 1 && sea.length === 1 && [air[0], sea[0]].every(u => /latitude=25\.18,25\.37&longitude=56\.45,56\.43/.test(u) && /timezone=Asia%2FDubai/.test(u) && !/hourly=|forecast_hours/.test(u)) && /wind_speed_unit=kn/.test(air[0]) && /current=wind_speed_10m,wind_direction_10m&/.test(air[0]) && /current=wave_height,swell_wave_height,swell_wave_direction&/.test(sea[0]) && !/apikey|key=/.test(air[0] + sea[0]), db.wxLog);
-    check('W1 wind, sea and swell for both anchorages, in the banner', h.inHero && !h.hidden && !h.stale && h['FUJ-wind'] === '16 kn W' && h['FUJ-sea'] === '0.5 m' && h['FUJ-swell'] === '0.2 m ESE' && h['KFK-wind'] === '16 kn W' && h['KFK-sea'] === '0.6 m' && h['KFK-swell'] === '0.2 m ESE', h);
-    check('W1 the arrows point where the wind / swell is going (wind from 272° → 92°, swell from 114° → 294°)', h.windArrow === 'rotate(92deg)' && h.swellArrow === 'rotate(294deg)', [h.windArrow, h.swellArrow]);
-    check('W1 the tooltip says which time the forecast is for, that it is a model, and credits Open-Meteo', /^Forecast for 10:30 UAE · updated \d/.test(h.title) && /not a measurement/.test(h.title) && /Open-Meteo\.com/.test(h.title), h.title);
+    check('W1 one request per API, both anchorages in each, knots, the grid point on the water, UAE time, only the figures shown, no key', air.length === 1 && sea.length === 1 && [air[0], sea[0]].every(u => /latitude=25\.18,25\.37&longitude=56\.45,56\.43/.test(u) && /timezone=Asia%2FDubai/.test(u) && !/hourly=|forecast_hours/.test(u)) && /wind_speed_unit=kn/.test(air[0]) && /current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&/.test(air[0]) && /[?&]cell_selection=sea(&|$)/.test(air[0]) && /current=wave_height,swell_wave_height,swell_wave_direction&/.test(sea[0]) && !/apikey|key=/.test(air[0] + sea[0]), db.wxLog);
+    check('W1 wind with gusts, sea and swell for both anchorages, in the banner', h.inHero && !h.hidden && !h.stale && h['FUJ-wind'] === '17 G 22 kn W' && h['FUJ-sea'] === '0.5 m' && h['FUJ-swell'] === '0.2 m ESE' && h['KFK-wind'] === '18 G 25 kn W' && h['KFK-sea'] === '0.6 m' && h['KFK-swell'] === '0.2 m ESE', h);
+    check('W1 the arrows point where the wind / swell is going (wind from 281° → 101°, swell from 114° → 294°)', h.windArrow === 'rotate(101deg)' && h.swellArrow === 'rotate(294deg)', [h.windArrow, h.swellArrow]);
+    check('W1 the tooltip says which time the forecast is for, what G means, that it is a model, and credits Open-Meteo', /^Forecast for 12:15 UAE · updated \d/.test(h.title) && /G = gusts/.test(h.title) && /not a measurement/.test(h.title) && /Open-Meteo\.com/.test(h.title), h.title);
     const gone = await A.page.evaluate(() => ['dash-weather-card', 'dash-weather', 'dash-weather-refresh', 'dash-weather-status'].filter(id => document.getElementById(id)).concat(Array.from(document.querySelectorAll('.wx-place,.wx-card')).map(e => e.className)));
     check('W1 the large weather card is no longer on the Dashboard (or anywhere)', gone.length === 0, gone);
     await A.page.evaluate(() => _waitForSaveIdle());
     const row = U.row(db), cached = JSON.parse(h.cache || 'null');
-    check('W1 kept in this browser only (localStorage), nothing in the workspace, no write', !!cached && cached.air.FUJ.wind === 15.6 && cached.sea.KFK.wave === 0.56 && U.writes(db, 'user-operator').length === w0 && !/open-meteo|wind_speed|flow_weather/.test(JSON.stringify(row.payload)), [w0, U.writes(db, 'user-operator').length]);
+    check('W1 kept in this browser only (localStorage), nothing in the workspace, no write', !!cached && cached.air.FUJ.wind === 16.8 && cached.air.FUJ.gust === 22.4 && cached.sea.KFK.wave === 0.56 && U.writes(db, 'user-operator').length === w0 && !/open-meteo|wind_speed|flow_weather/.test(JSON.stringify(row.payload)), [w0, U.writes(db, 'user-operator').length]);
     const vis = await A.page.evaluate(() => { document.documentElement.setAttribute('data-skin', 'harbour'); const el = document.getElementById('dash-hero-wx'), r = el.getBoundingClientRect(), hr = document.getElementById('dash-hero').getBoundingClientRect(), tr = document.getElementById('dash-hero-title').getBoundingClientRect();
       return { shown: getComputedStyle(el).display !== 'none' && r.width > 0, inside: r.left >= hr.left && r.right <= hr.right + 1 && r.top >= hr.top, clear: r.left >= tr.right || r.top >= tr.bottom }; });
     check('W1 Harbour skin: the strip is visible inside the banner and does not cover the title', vis.shown && vis.inside && vis.clear, vis);
@@ -98,11 +99,11 @@ const idle = page => wait(page, () => !_wxBusy);
     await A.page.evaluate(() => { try { flowWelcomeGo('dashboard'); } catch (e) {} });
     await filled(A.page);
     const h = await hero(A.page);
-    check('W2 after a reload the kept answer is shown without asking (still fresh)', h['FUJ-wind'] === '16 kn W' && !h.hidden && db.wxLog.length === 6, [h['FUJ-wind'], db.wxLog.length]);
+    check('W2 after a reload the kept answer is shown without asking (still fresh)', h['FUJ-wind'] === '17 G 22 kn W' && !h.hidden && db.wxLog.length === 6, [h['FUJ-wind'], db.wxLog.length]);
     // an answer kept by the earlier version (more fields) still shows
-    await A.page.evaluate(() => { localStorage.setItem('flow_weather_v1', JSON.stringify({ at: Date.now(), air: { FUJ: { time: '2026-12-10T09:00', temp: 24, wind: 12.2, dir: 90, gust: 20, code: 0, vis: 30000, peak: { v: 25, at: '15:00' } } }, sea: { FUJ: { time: '2026-12-10T09:00', wave: 0.81, waveDir: 90, wavePeriod: 4, swell: 0.4, swellDir: 45, swellPeriod: 6 } }, seaAt: Date.now() })); _wx = null; renderWeather(); refreshWeather(false); });
+    await A.page.evaluate(() => { localStorage.setItem('flow_weather_v1', JSON.stringify({ at: Date.now(), air: { FUJ: { time: '2026-12-10T09:00', temp: 24, wind: 12.2, dir: 90, gust: 20, code: 0, vis: 30000, peak: { v: 25, at: '15:00' } }, KFK: { time: '2026-12-10T09:00', wind: 14.2, dir: 270 } }, sea: { FUJ: { time: '2026-12-10T09:00', wave: 0.81, waveDir: 90, wavePeriod: 4, swell: 0.4, swellDir: 45, swellPeriod: 6 } }, seaAt: Date.now() })); _wx = null; renderWeather(); refreshWeather(false); });
     const o = await hero(A.page);
-    check('W2 an answer kept by the earlier version is read; a place it lacks shows "—"', o['FUJ-wind'] === '12 kn E' && o['FUJ-sea'] === '0.8 m' && o['FUJ-swell'] === '0.4 m NE' && o['KFK-wind'] === '—' && o['KFK-sea'] === '—' && db.wxLog.length === 6, o);
+    check('W2 an answer kept by an earlier version is read: no gust figure → wind alone, no sea figures → "—"', o['FUJ-wind'] === '12 G 20 kn E' && o['FUJ-sea'] === '0.8 m' && o['FUJ-swell'] === '0.4 m NE' && o['KFK-wind'] === '14 kn W' && o['KFK-sea'] === '—' && db.wxLog.length === 6, o);
   });
 
   await scenario('W3 the forecast service is down', async (openT) => {
@@ -119,15 +120,15 @@ const idle = page => wait(page, () => !_wxBusy);
     await A.page.evaluate(() => refreshWeather(true));
     await filled(A.page);
     const ok = await hero(A.page);
-    check('W3 back up: the strip appears with the figures', !ok.hidden && ok['FUJ-wind'] === '16 kn W' && !ok.stale, ok);
+    check('W3 back up: the strip appears with the figures', !ok.hidden && ok['FUJ-wind'] === '17 G 22 kn W' && !ok.stale, ok);
     db.weather = 'fail';
     await A.page.evaluate(() => document.getElementById('dash-hero-wx').click());
     await wait(A.page, () => _wxFailed && !_wxBusy);
     const f = await hero(A.page);
-    check('W3 a refresh that fails: the last figures stay, marked "could not refresh"', f['FUJ-wind'] === '16 kn W' && f.stale && /could not refresh · \d/.test(f.text), f);
+    check('W3 a refresh that fails: the last figures stay, marked "could not refresh"', f['FUJ-wind'] === '17 G 22 kn W' && f.stale && /could not refresh · \d/.test(f.text), f);
     await A.page.evaluate(() => { _wx.at = Date.now() - 4 * 3600000; renderWeather(); });
     const st = await hero(A.page);
-    check('W3 figures over 3 h old are marked "old forecast"', st['FUJ-wind'] === '16 kn W' && st.stale && /old forecast · \d/.test(st.text), st);
+    check('W3 figures over 3 h old are marked "old forecast"', st['FUJ-wind'] === '17 G 22 kn W' && st.stale && /old forecast · \d/.test(st.text), st);
   });
 
   await scenario('W4 only the marine service is down', async (openT) => {
@@ -135,7 +136,7 @@ const idle = page => wait(page, () => !_wxBusy);
     const A = await openT(db);
     await filled(A.page);
     const b = await hero(A.page);
-    check('W4 wind is shown, sea and swell are "—" (nothing invented)', b['FUJ-wind'] === '16 kn W' && b['KFK-wind'] === '16 kn W' && b['FUJ-sea'] === '—' && b['FUJ-swell'] === '—' && !b.hidden, b);
+    check('W4 wind is shown, sea and swell are "—" (nothing invented)', b['FUJ-wind'] === '17 G 22 kn W' && b['KFK-wind'] === '18 G 25 kn W' && b['FUJ-sea'] === '—' && b['FUJ-swell'] === '—' && !b.hidden, b);
   });
 
   await scenario('W5 trader and the real CSP', async (openT) => {
@@ -143,14 +144,14 @@ const idle = page => wait(page, () => !_wxBusy);
     const T = await openT(db, 'user-trader');
     await filled(T.page);
     const t = await hero(T.page);
-    check('W5 a trader sees the strip too', t['FUJ-wind'] === '16 kn W' && t['KFK-swell'] === '0.2 m ESE' && !t.hidden, t);
+    check('W5 a trader sees the strip too', t['FUJ-wind'] === '17 G 22 kn W' && t['KFK-swell'] === '0.2 m ESE' && !t.hidden, t);
     const CSP = JSON.parse(fs.readFileSync(path.join(H.APP_DIR, 'vercel.json'), 'utf8')).headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
     const db2 = mkDb();
     const C = await openT(db2, 'user-operator', { csp: CSP });
     await C.page.evaluate(() => { window.__viol = []; document.addEventListener('securitypolicyviolation', e => window.__viol.push(e.blockedURI)); refreshWeather(true); });
     await sleep(300); await filled(C.page);
     const c = await hero(C.page), viol = await C.page.evaluate(() => window.__viol);
-    check('W5 under the Content-Security-Policy of vercel.json both hosts are allowed (connect-src) and the strip fills', /connect-src[^;]*https:\/\/api\.open-meteo\.com[^;]*https:\/\/marine-api\.open-meteo\.com/.test(CSP) && c['FUJ-wind'] === '16 kn W' && c['FUJ-sea'] === '0.5 m' && viol.length === 0, [c['FUJ-wind'], c['FUJ-sea'], viol]);
+    check('W5 under the Content-Security-Policy of vercel.json both hosts are allowed (connect-src) and the strip fills', /connect-src[^;]*https:\/\/api\.open-meteo\.com[^;]*https:\/\/marine-api\.open-meteo\.com/.test(CSP) && c['FUJ-wind'] === '17 G 22 kn W' && c['FUJ-sea'] === '0.5 m' && viol.length === 0, [c['FUJ-wind'], c['FUJ-sea'], viol]);
   });
 
   await scenario('W6 behind the login gate', async () => {

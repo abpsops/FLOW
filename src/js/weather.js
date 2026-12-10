@@ -1,7 +1,7 @@
 /* ─── WEATHER (Dashboard banner) — wind, sea and swell at the two anchorages ───
    (10 Dec 2026: "add current weather forecast of FUJ and KFK as widget"; then "show the wind
    and swells in minimal format" in the banner, and the large card removed: "just this is fine")
-   Open-Meteo, no key: the forecast API (wind) and the marine API (waves, swell), both for the
+   Open-Meteo, no key: the forecast API (wind, gusts) and the marine API (waves, swell), both for the
    two anchorage positions in one request each.
    Model data for planning — not a measurement, not a go / no-go.
    Nothing goes into the workspace: the last answer is kept in this browser only
@@ -20,8 +20,11 @@ function _wxUrl(kind) {
   if (kind === 'sea') return 'https://marine-api.open-meteo.com/v1/marine?latitude=' + lat + '&longitude=' + lon +
     '&current=wave_height,swell_wave_height,swell_wave_direction' + tail;
   return 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
-    '&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn' + tail;
+    '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&cell_selection=sea' + tail;
 }
+// cell_selection=sea: without it the forecast API answers for a grid point on shore (about 0.1° west of the
+// anchorage, by the town); with it, for the point on the water (10 Dec 2026: "the wind in the FUJ anchorage is
+// 29 knots now, why is it not showing"). The marine API is on the water either way.
 function _wxNum(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
 // one answer of either API → per place (the API answers a list in the order asked; one place alone: an object)
 function _wxParse(kind, json) {
@@ -31,7 +34,7 @@ function _wxParse(kind, json) {
     const c = r.current;
     out[p.key] = kind === 'sea'
       ? { time: String(c.time || ''), wave: _wxNum(c.wave_height), swell: _wxNum(c.swell_wave_height), swellDir: _wxNum(c.swell_wave_direction) }
-      : { time: String(c.time || ''), wind: _wxNum(c.wind_speed_10m), dir: _wxNum(c.wind_direction_10m) };
+      : { time: String(c.time || ''), wind: _wxNum(c.wind_speed_10m), dir: _wxNum(c.wind_direction_10m), gust: _wxNum(c.wind_gusts_10m) };
   });
   return out;
 }
@@ -85,7 +88,7 @@ function _wxArrow(deg) {
   if (deg == null) return '';
   return '<svg class="wx-arrow" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="transform:rotate(' + ((Math.round(deg) + 180) % 360) + 'deg)"><path d="M12 3l6 9h-4v9h-4v-9H6z" fill="currentColor"/></svg>';
 }
-// Top right of the Dashboard banner: wind, sea (all waves) and swell per anchorage.
+// Top right of the Dashboard banner: wind (average, G = gusts), sea (all waves) and swell per anchorage.
 function renderWeather() {
   const el = document.getElementById('dash-hero-wx'); if (!el) return;
   el.classList.toggle('busy', _wxBusy);
@@ -96,7 +99,7 @@ function renderWeather() {
   _WX_PLACES.forEach(function(p) {
     const a = _wx.air[p.key], s = (_wx.sea || {})[p.key];
     h += '<span class="hwx-p" title="' + esc(p.name) + ' anchorage">' + esc(p.key) + '</span>' +
-      cell(p.key + '-wind', a && a.wind != null ? _wxArrow(a.dir) + _wxFix(a.wind, 0) + ' kn' + (a.dir != null ? ' <i>' + _wxCompass(a.dir) + '</i>' : '') : '—') +
+      cell(p.key + '-wind', a && a.wind != null ? _wxArrow(a.dir) + _wxFix(a.wind, 0) + (a.gust != null ? ' <i class="hwx-g" title="gusts">G</i> ' + _wxFix(a.gust, 0) : '') + ' kn' + (a.dir != null ? ' <i>' + _wxCompass(a.dir) + '</i>' : '') : '—') +
       cell(p.key + '-sea', s && s.wave != null ? _wxFix(s.wave, 1) + ' m' : '—') +
       cell(p.key + '-swell', s && s.swell != null ? _wxArrow(s.swellDir) + _wxFix(s.swell, 1) + ' m' + (s.swellDir != null ? ' <i>' + _wxCompass(s.swellDir) + '</i>' : '') : '—');
   });
@@ -104,7 +107,7 @@ function renderWeather() {
   if (stale) h += '<span class="hwx-old">' + (old ? 'old forecast' : 'could not refresh') + ' · ' + fmt24(new Date(_wx.at)) + '</span>';
   el.innerHTML = h;
   el.title = (first ? 'Forecast for ' + first.slice(11, 16) + ' UAE · ' : '') + 'updated ' + fmt24(new Date(_wx.at)) +
-    ' · forecast model, not a measurement · weather data by Open-Meteo.com — click to refresh';
+    ' · average wind at 10 m, G = gusts · forecast model, not a measurement · weather data by Open-Meteo.com — click to refresh';
   el.classList.toggle('stale', stale);
   el.hidden = false;
 }
