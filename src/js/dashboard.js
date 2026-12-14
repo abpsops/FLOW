@@ -467,8 +467,11 @@ function renderDashFleetStatus() {
     const v = live ? live.liveV : (parseFloat(b.vrob) || parseFloat(b.robV) || 0);
     const m = live ? live.liveM : (parseFloat(b.mrob) || parseFloat(b.robM) || 0);
     const cap = parseFloat(b.vcap) || parseFloat(b.cap) || 4000;
+    // each bar against the barge's own capacity for that grade ("why is the graph not almost full even if we
+    // have 993 out of 1000": the LSMGO bar was measured against 30% of the VLSFO capacity, 1,500 MT)
+    const capM = parseFloat(b.mcap) || cap * 0.3;
     const pctV = Math.min(100, Math.round(v / cap * 100));
-    const pctM = Math.min(100, Math.round(m / (cap * 0.3) * 100));
+    const pctM = Math.min(100, Math.round(m / capM * 100));
     const statusClass = pctV < 20 ? 'badge-red' : pctV < 40 ? 'badge-amber' : 'badge-green';
     const statusLabel = pctV < 20 ? 'Refill' : pctV < 40 ? 'Low' : 'Available';
     return `<div class="fs-row"${_bargeAttrs(b.name, cmapF).replace(' style="', ' style="padding:10px 0;border-bottom:1px solid var(--border2);') || ' style="padding:10px 0;border-bottom:1px solid var(--border2)"'}>
@@ -479,11 +482,11 @@ function renderDashFleetStatus() {
       <div class="progress-bar-wrap">
         <div class="progress-row">
           <div class="progress-label-row"><span style="font-size:10px;color:var(--muted)">VLSFO</span><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--fuel-v)">${Math.round(v).toLocaleString()} MT</span></div>
-          <div class="progress-track"><div class="progress-fill" style="width:${pctV}%;background:var(--fuel-v)"></div></div>
+          <div class="progress-track" title="${pctV}% of ${Math.round(cap).toLocaleString()} MT capacity"><div class="progress-fill" data-fs="v" style="width:${pctV}%;background:var(--fuel-v)"></div></div>
         </div>
         <div class="progress-row">
           <div class="progress-label-row"><span style="font-size:10px;color:var(--muted)">LSMGO</span><span style="font-size:10px;font-family:'DM Mono',monospace;color:var(--fuel-m)">${Math.round(m).toLocaleString()} MT</span></div>
-          <div class="progress-track"><div class="progress-fill" style="width:${pctM}%;background:var(--fuel-m)"></div></div>
+          <div class="progress-track" title="${pctM}% of ${Math.round(capM).toLocaleString()} MT capacity"><div class="progress-fill" data-fs="m" style="width:${pctM}%;background:var(--fuel-m)"></div></div>
         </div>
       </div>
     </div>`;

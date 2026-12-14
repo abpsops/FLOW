@@ -196,6 +196,28 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('S6 the sidebar, the page title and the top bar read "Terminal Ops"; it still opens the wallboard; "Command Center" shown nowhere', r.nav === 'Terminal Ops' && r.title === 'Terminal Ops' && /Terminal Ops/.test(r.top) && r.active && r.oldShown === 0, r);
   });
 
+  // "why the graph is not almost full even if we have 993 out of 1000": the LSMGO bar of Barge Fleet Status was
+  // measured against 30% of the VLSFO capacity (1,500 MT) instead of the barge's LSMGO capacity
+  await scenario(browser, 'S7 Barge Fleet Status bars', async (page) => {
+    const r = await page.evaluate(async () => {
+      try { flowWelcomeGo('dashboard'); } catch (e) {}
+      addBarge({ name: 'FNSA 11', vcap: 5000, mcap: 1000, vrob: 4000, mrob: 800 });
+      const id = getBarges()[0].id, set = (f, v) => { const el = document.getElementById('b' + id + '-' + f); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+      const row = () => { _bargeConfig = []; renderDashFleetStatus(); const w = k => document.querySelector('#dash-fleet-status .fs-row .progress-fill[data-fs="' + k + '"]');
+        return { v: w('v').style.width, m: w('m').style.width, mTitle: w('m').parentElement.title, vTitle: w('v').parentElement.title, text: document.querySelector('#dash-fleet-status .fs-row').textContent.replace(/\s+/g, ' ').trim() }; };
+      set('vcap', 5000); set('mcap', 1000); set('vrob', 5043); set('mrob', 993);
+      const full = row();
+      set('vrob', 2696); set('mrob', 651);
+      const part = row();
+      set('mcap', 2000);
+      const big = row();
+      return { full, part, big };
+    });
+    check('S7 993 MT of a 1,000 MT LSMGO capacity fills the bar (99%); VLSFO over its capacity stops at 100%', r.full.m === '99%' && r.full.v === '100%' && /993 MT/.test(r.full.text) && r.full.mTitle === '99% of 1,000 MT capacity' && r.full.vTitle === '100% of 5,000 MT capacity', r.full);
+    check('S7 each bar is measured against its own capacity (2,696 of 5,000 → 54%, 651 of 1,000 → 65%)', r.part.v === '54%' && r.part.m === '65%', r.part);
+    check('S7 a different LSMGO capacity changes the bar (651 of 2,000 → 33%)', r.big.m === '33%' && r.big.mTitle === '33% of 2,000 MT capacity' && r.big.v === '54%', r.big);
+  });
+
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
