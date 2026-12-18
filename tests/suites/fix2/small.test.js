@@ -218,6 +218,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check('S7 a different LSMGO capacity changes the bar (651 of 2,000 → 33%)', r.big.m === '33%' && r.big.mTitle === '33% of 2,000 MT capacity' && r.big.v === '54%', r.big);
   });
 
+  // "the discharge rate is supposed to be 300 LSFO. We only do LSFO and LSMGO" — the message said 300 TPH HSFO
+  await scenario(browser, 'S8 Bunker Message grades', async (page) => {
+    const r = await page.evaluate(() => {
+      const it = { vQ: 400, mQ: 50, nomVQ: 400, nomMQ: 50, bargeLabel: 'FNSA 10' };
+      return { v: _generateBunkerMsg(it, 'vlsfo', 'timed', '1500-1600 HRS / 18 Dec\'26', 'FNSA 10'), both: _generateBunkerMsg(it, 'both', 'arrival', '', 'FNSA 10'),
+        mgo: _generateBunkerMsg(it, 'mgo', 'timed', '1500-1600 HRS', 'FNSA 10'), after: _generateBunkerMsg(it, 'vlsfo', 'after', '', 'FNSA 10') };
+    });
+    check('S8 fuel oil alone: "DISCHARGE RATE: 300 TPH LSFO", 8" LSFO manifold, 400 MT LSFO', /\nDISCHARGE RATE: 300 TPH LSFO\n/.test(r.v) && /MANIFOLD SIZE: 8" LSFO\n/.test(r.v) && /QUANTITY: 400 MT LSFO/.test(r.v) && /latest by 1500-1600 HRS \/ 18 Dec'26 at STBD side/.test(r.v), r.v);
+    check('S8 both grades: "DISCHARGE RATE: 300 TPH LSFO / 100 TPH LSMGO"', /\nDISCHARGE RATE: 300 TPH LSFO \/ 100 TPH LSMGO\n/.test(r.both), r.both);
+    check('S8 gas oil alone: "DISCHARGE RATE: 100 TPH LSMGO"', /\nDISCHARGE RATE: 100 TPH LSMGO\n/.test(r.mgo), r.mgo);
+    check('S8 no Bunker Message mentions HSFO, whichever grade or timing', [r.v, r.both, r.mgo, r.after].every(m => !/HSFO/i.test(m)), [r.v, r.both, r.mgo, r.after].filter(m => /HSFO/i.test(m)));
+  });
+
   await browser.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
