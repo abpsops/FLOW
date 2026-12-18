@@ -21962,7 +21962,7 @@ function _generateBunkerMsg(item, fuelType, seqType, timeWindow, bargeName) {
 
   if (fuelType === 'both') {
     manifoldLine  = 'MANIFOLD SIZE: 8" LSFO / 6" LSMGO';
-    dischargeLine = 'DISCHARGE RATE: 300 TPH HSFO / 100 TPH LSMGO';
+    dischargeLine = 'DISCHARGE RATE: 300 TPH LSFO / 100 TPH LSMGO';
     qtyLine       = 'QUANTITY: ' + (vQty || '—') + ' MT VLSFO / ' + (mQty || '—') + ' MT LSMGO';
   } else if (fuelType === 'mgo') {
     manifoldLine  = 'MANIFOLD SIZE: 6" LSMGO';
@@ -21970,7 +21970,7 @@ function _generateBunkerMsg(item, fuelType, seqType, timeWindow, bargeName) {
     qtyLine       = 'QUANTITY: ' + (mQty || '—') + ' MT LSMGO';
   } else {
     manifoldLine  = 'MANIFOLD SIZE: 8" LSFO';
-    dischargeLine = 'DISCHARGE RATE: 300 TPH HSFO';
+    dischargeLine = 'DISCHARGE RATE: 300 TPH LSFO';
     qtyLine       = 'QUANTITY: ' + (vQty || '—') + ' MT LSFO';
   }
   // ETA nominated only as a part of the day: say so in the message.
