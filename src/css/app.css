@@ -511,7 +511,23 @@ body.sidebar-collapsed .sidebar{width:0;min-width:0;border-right-color:transpare
 .deal-tbl{width:100%;border-collapse:collapse;font-size:11.5px}
 .deal-tbl td.deal-act{white-space:nowrap}
 .dl-g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:12px}
-.dl-g3{display:grid;grid-template-columns:1fr 1fr 2fr;gap:12px;margin-bottom:14px}
+.dl-g3{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;gap:12px;margin-bottom:14px}
+.deal-month{background:var(--purple-lt);color:var(--purple)}
+.deal-split{background:var(--azure-lt);color:var(--azure);margin-left:4px;cursor:help}
+.deal-sup{border-top:3px solid var(--azure);margin-bottom:1.25rem}
+.deal-sup-title{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px;font-family:'DM Sans',sans-serif}
+.deal-sup-title span{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
+.deal-sup-tbl thead th{background:var(--azure-lt);color:var(--azure-dk,var(--azure));border-bottom:2px solid var(--azure-bd)}
+.deal-sup-tbl td.deal-sup-left{font-weight:700;color:var(--green);background:var(--green-lt)}
+.deal-sup-tbl td.bad{color:var(--red);font-weight:700}.deal-sup-tbl td.deal-sup-left.bad{background:var(--red-lt)}
+.deal-sup-tbl td.warn{color:var(--amber)}
+.ld-split{background:var(--azure-lt);border:1px solid var(--azure-bd);border-left:3px solid var(--azure);border-radius:8px;padding:10px 12px;margin:-4px 0 14px}
+.ld-split[hidden]{display:none}
+.ld-split-grid{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+@media(max-width:700px){.ld-split-grid{grid-template-columns:1fr}}
+.ld-split-msg{font-size:11.5px;color:var(--sub);margin-top:6px;font-weight:600}
+.ld-split-msg:empty{display:none}
+.ld-split-msg.warn{color:var(--amber)}
 @media(max-width:700px){.dl-g4,.dl-g3{grid-template-columns:1fr 1fr}}
 @media(max-width:430px){.dl-g4,.dl-g3{grid-template-columns:1fr}}
 .deal-tbl th{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--sub);text-align:left;padding:4px 6px;border-bottom:1px solid var(--border)}

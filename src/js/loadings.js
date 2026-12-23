@@ -11,7 +11,7 @@ let _loadingEditingSeen = null; // that record's updatedAt when the form was fil
 // stamped, and the form — if it is editing that record — follows instead of calling it a colleague's.
 function _touchLoading(rec) {
   rec.updatedAt = Date.now();
-  if (_loadingEditingId === rec.id) { _loadingEditingSeen = rec.updatedAt; _ldRefreshDealSelect(rec.dealId || ''); }
+  if (_loadingEditingId === rec.id) { _loadingEditingSeen = rec.updatedAt; _ldRefreshDealSelect(rec.dealId || ''); _ldRefreshSplit(_loadingDeal2(rec) || false); }
 }
 let _dealEditingSeen = null; // the edited deal's updatedAt when the deal form was filled
 function _touchDeal(d) {
@@ -361,6 +361,17 @@ function _readLoadingForm() {
     if (fromBarge === barge) { alert('A transfer needs two different barges.'); return null; }
   } else if (!terminal) { alert('Enter a terminal.'); return null; }
   if (!qty || qty <= 0) { alert('Enter a quantity greater than 0.'); return null; }
+  // Split over two deals: the first gives `first` MT, the second the rest.
+  let deal2 = null;
+  const d2id = dealId ? (document.getElementById('ld-deal2')?.value || '') : '';
+  const d2 = d2id && d2id !== dealId ? _dealById(d2id) : null;
+  if (d2) {
+    if (_dealGrade(d2) !== grade) { alert('The second deal is for ' + _dealGrade(d2) + ' — pick a ' + grade + ' deal, or "No".'); return null; }
+    const first = parseFloat(document.getElementById('ld-deal-first')?.value);
+    if (isNaN(first) || first < 0 || first > qty) { alert('Enter how much of the ' + qty.toLocaleString() + ' MT comes from the first deal (0 to ' + qty.toLocaleString() + ').'); return null; }
+    if (first === 0) dealId = d2.id;                              // nothing from the first deal: it all lifts from the second
+    else if (first < qty) deal2 = { id: d2.id, first: first };    // (first = the whole quantity: not split)
+  }
   const qtyM = parseFloat(document.getElementById('ld-qty-m')?.value) || 0;
   if (xfer && grade === 'BOTH' && !(qtyM > 0)) { alert('Grade "Both": enter the LSMGO quantity too (or choose VLSFO / LSMGO only).'); return null; }
   if (!startDateStr) { alert('Select a ' + (xfer ? 'transfer' : 'loading') + ' start date.'); return null; }
@@ -398,7 +409,7 @@ function _readLoadingForm() {
     endOverridden: !!endOverride,
     surveyor,
     notes,
-  }, startWin ? { startWin } : {}, dealId ? { dealId } : {}, thirdParty ? { thirdParty: true } : {});
+  }, startWin ? { startWin } : {}, dealId ? { dealId } : {}, deal2 ? { deal2 } : {}, thirdParty ? { thirdParty: true } : {});
 }
 
 function _clearLoadingForm() {
@@ -410,6 +421,7 @@ function _clearLoadingForm() {
   if (dl) { delete dl.dataset.manual; delete dl.dataset.own; dl.value = ''; }
   const bo = document.getElementById('ld-barge-other'); if (bo) bo.value = '';
   const aj = document.getElementById('ld-after-job'); if (aj) { aj.value = ''; _ldAfterJobChanged(true); }
+  _ldRefreshSplit(null);
   _ldRefreshDealSelect();
 }
 
@@ -727,6 +739,7 @@ function editLoadingRecord(id) {
   document.getElementById('ld-surveyor').value = rec.surveyor || '';
   document.getElementById('ld-notes').value = rec.notes || '';
   _ldRefreshDealSelect(rec.dealId || '');
+  _ldRefreshSplit(_loadingDeal2(rec) || false);
 
   document.getElementById('loading-submit-btn-label').textContent = _isTransfer(rec) ? 'Update Transfer' : 'Update Loading';
   document.getElementById('loading-cancel-edit-btn').style.display = '';
@@ -748,6 +761,7 @@ function updateLoadingRecord(id) {
   let next = Object.assign({}, _loadingRecords[idx], data, { id: id, updatedAt: Date.now() });
   if (!data.startWin) delete next.startWin;
   if (!data.dealId) delete next.dealId;
+  if (!data.deal2) delete next.deal2;
   if (!data.thirdParty) delete next.thirdParty;
   if (!data.afterJob) delete next.afterJob;
   if (!_isTransfer(data)) { delete next.kind; delete next.fromBarge; delete next.hoseHours; delete next.reqStartAt; }

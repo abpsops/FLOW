@@ -5,7 +5,8 @@
      shows the BL date
    • ⬇ Excel: deal details, totals, each lifting (BL date, barge, terminal, planned, BL qty, left
      after), total lifted, scheduled loadings; ⬇ PDF: the same, as a real text PDF
-   • an older lifting without a BL date / BL figure is marked * (completion day / planned used)
+   • an older lifting without a BL date / BL figure is marked * (completion day / planned used),
+     with a one-line note; captions carry no bracketed remarks
    • no BL date → refused; hostile names stay text
    node suites/fix2/lifting-report.test.js [appDir] */
 const path = require('path');
@@ -86,9 +87,9 @@ function seed(extraLoadings) {
     });
     const flat = xl.rows.map(r => r.join(' | ')).join('\n');
     check('L2 Excel file name names the deal', /^FLOW_Lifting_Report_ARAMCO_b_x_b_CTR-77_2026-11-01\.xlsx$/.test(xl.name) || /^FLOW_Lifting_Report_.*CTR-77.*\.xlsx$/.test(xl.name), xl.name);
-    check('L2 Excel: deal details and totals (bought 45,000, lifted 8,302, left 36,698, scheduled 8,400)', /Supplier \| ARAMCO <b>x<\/b>/.test(flat) && /Reference \| CTR-77/.test(flat) && /Bought \(MT\) \| 45000/.test(flat) && /Lifted \(per BL\) \(MT\) \| 8302/.test(flat) && /Left to lift \(MT\) \| 36698/.test(flat) && /Scheduled \(MT\) \| 8400/.test(flat), flat.slice(0, 1500));
+    check('L2 Excel: deal details and totals (bought 45,000, lifted 8,302, left 36,698, scheduled 8,400)', /Supplier \| ARAMCO <b>x<\/b>/.test(flat) && /Reference \| CTR-77/.test(flat) && /Bought \(MT\) \| 45000/.test(flat) && /Lifted \(MT\) \| 8302/.test(flat) && /Left to lift \(MT\) \| 36698/.test(flat) && /Scheduled \(MT\) \| 8400/.test(flat), flat.slice(0, 1500));
     check('L2 Excel: liftings in BL-date order with BL date, barge, terminal, planned, BL qty, left after; total lifted', /1 \| \d{2} [A-Z][a-z]{2} 2026 \* \| FNSA 11 \| VOPAK TERMINAL \| 4500 \| 4312 \| 40688/.test(flat) && /2 \| 03 Nov 2026 \| FNSA 10 \| VOPAK TERMINAL \| 4000 \| 3990 \| 36698/.test(flat) && /Total lifted \|  \| 8302 \| 36698/.test(flat), flat.slice(0, 2000));
-    check('L2 Excel: the scheduled loadings and the * note', /Scheduled loadings \(not yet completed\)/.test(flat) && /\| FNSA 11 \| VOPAK TERMINAL \| 4400/.test(flat) && /\| FNSA 10 \| VOPAK TERMINAL \| 4000/.test(flat) && /\* No BL date \/ BL quantity entered/.test(flat), flat.slice(-900));
+    check('L2 Excel: the scheduled loadings and the * note', /^Scheduled loadings \|/m.test(flat) && !/not yet completed|BL-date order/.test(flat) && /\| FNSA 11 \| VOPAK TERMINAL \| 4400/.test(flat) && /\| FNSA 10 \| VOPAK TERMINAL \| 4000/.test(flat) && /\* Provisional: BL date or BL quantity not yet entered\./.test(flat), flat.slice(-900));
     const pdf = await A.page.evaluate(async () => {
       let got = null, name = '';
       const orig = _flowSaveOrShareBlob; _flowSaveOrShareBlob = async (b, n) => { got = b; name = n; };

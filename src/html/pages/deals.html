@@ -46,7 +46,8 @@
       <div class="field"><label for="dl-qty">Quantity bought (MT)</label><input type="number" id="dl-qty" min="0" step="100" placeholder="e.g. 40000"></div>
     </div>
     <div class="dl-g3">
-      <div class="field"><label for="dl-date">Deal date</label><input type="date" id="dl-date"></div>
+      <div class="field"><label for="dl-date">Deal date</label><input type="date" id="dl-date" onchange="_dealMonthFollow()"></div>
+      <div class="field"><label for="dl-month">Deal done month</label><input type="month" id="dl-month" placeholder="YYYY-MM" onchange="this.dataset.manual=this.value?'1':'';_dealMonthFollow()"></div>
       <div class="field"><label for="dl-ref">Reference <span style="font-weight:400;color:var(--muted)">— contract / deal no.</span></label><input type="text" id="dl-ref" placeholder="e.g. CTR-2026-014"></div>
       <div class="field"><label for="dl-notes">Notes <span style="font-weight:400;color:var(--muted)">— optional</span></label><input type="text" id="dl-notes" placeholder="Spec, pricing basis, remarks…"></div>
     </div>
