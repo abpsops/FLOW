@@ -80,7 +80,7 @@ let _checklistRecords = {}; // Persistent independent checklist records
 // used to auto-estimate how long a loading operation will take.
 let _loadingRecords = [];
 // Bulk purchases (Loading Deals): [{id, supplier, terminal, grade, qty, date, ref, notes, status, createdAt, updatedAt, closedAt?, deletedAt?}].
-// A loading record's dealId names the deal it lifts from; its blQty is the quantity on the BL.
+// A loading record's dealId names the deal it lifts from (deal2 { id, first }: a second deal that gives the rest after the first `first` MT); its blQty is the quantity on the BL.
 let _loadingDeals = [];
 let _loadingConfig = { rateVLSFO: 300, rateLSMGO: 150 }; // MT/hour, editable on the Loading page
 const LS_LOADING_KEY = 'flow_loading_' + _FLOW_BUILD_ID;

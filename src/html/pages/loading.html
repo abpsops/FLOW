@@ -107,9 +107,20 @@
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
       <div class="field ld-load-only"><label for="ld-deal">Deal <span style="font-weight:400;color:var(--muted)">— bulk purchase this loading lifts from</span></label>
-        <select id="ld-deal" onchange="this.dataset.manual=this.value?'1':'none'"><option value="">No deal</option></select>
+        <select id="ld-deal" onchange="this.dataset.manual=this.value?'1':'none';_ldRefreshSplit(null)"><option value="">No deal</option></select>
       </div>
       <div class="field"><label for="ld-notes">Notes <span style="font-weight:400;color:var(--muted)">— optional</span></label><input type="text" id="ld-notes" placeholder="Berth, product spec, remarks…"></div>
+    </div>
+    <div id="ld-split" class="ld-split ld-load-only" hidden>
+      <div class="ld-split-grid">
+        <div class="field"><label for="ld-deal2">Rest from <span style="font-weight:400;color:var(--muted)">— the supplier's other deal, when the deal above has not enough left</span></label>
+          <select id="ld-deal2" onchange="_ldSplitPicked()"><option value="">No</option></select>
+        </div>
+        <div class="field" id="ld-deal-first-wrap" style="display:none"><label for="ld-deal-first">From the deal above (MT)</label>
+          <input type="number" id="ld-deal-first" min="0" step="50" inputmode="decimal" oninput="document.getElementById('ld-deal2').dataset.manual='1';_ldRefreshSplit()">
+        </div>
+      </div>
+      <div id="ld-split-msg" class="ld-split-msg"></div>
     </div>
 
     <div style="display:flex;gap:8px">

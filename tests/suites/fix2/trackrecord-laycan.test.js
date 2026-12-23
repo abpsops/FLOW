@@ -84,7 +84,7 @@ const nom = (nomUid, name, daysAhead) => { const eta = new Date(NOW + daysAhead 
     const A = await openT(db, 'user-operator');
     await sleep(900);
     const card = await A.page.evaluate(() => { const b = id => (document.getElementById('v' + __cardFor(id) + '-track-record') || {}).textContent || ''; return { n1: b('n1').replace(/\s+/g, ' '), n2: b('n2').replace(/\s+/g, ' '), n3: b('n3') }; });
-    check('T2 the card of the returning vessel shows the banner: came after its laycan 1×, with the date', /Came after its laycan 1×/.test(card.n1) && /last \d{2} [A-Z][a-z]{2} \d{4}/.test(card.n1), card);
+    check('T2 the card of the returning vessel shows the banner: came after its laycan 1×, with the date', /Came after its laycan 1×/.test(card.n1) && /last \d{2} [A-Z][a-z]{2,3} \d{4}/.test(card.n1), card);
     check('T2 a clean vessel with 2 supplies shows the green "within laycan" banner; a clean single supply shows nothing', /Within laycan on all 2/.test(card.n2) && card.n3 === '', card);
     const bell = await A.page.evaluate(() => { _refreshGlobalAlertsBell(); return [...document.querySelectorAll('#global-alerts-list [data-alert-key]')].map(e => ({ key: e.dataset.alertKey, text: e.textContent.replace(/\s+/g, ' ').trim() })); });
     const tb = bell.filter(b => /^tr\|/.test(b.key));

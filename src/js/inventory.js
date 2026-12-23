@@ -66,8 +66,9 @@ function _invLoadingGaps(barges, openDealIds) {
     if (r.completed) {
       const q = _loadingLifted(r);
       if (!has && q > 0 && now - e <= 48 * 3600000) { out[k].transit += q; out[k].transitList.push(b.name + ' ' + _mtStr(q)); }
-    } else if (has && r.dealId && openDealIds.indexOf(r.dealId) >= 0) {
-      const q = Number(r.qty) || 0;
+    } else if (has && r.dealId) {
+      // its share on each deal still open (a loading can lift from two deals)
+      const q = _loadingDealParts(r).reduce(function(a, p) { return a + (openDealIds.indexOf(p.dealId) >= 0 ? p.qty : 0); }, 0);
       if (q > 0) { out[k].inRob += q; out[k].inRobList.push(b.name + ' ' + _mtStr(q)); }
     }
   });

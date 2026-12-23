@@ -55,7 +55,7 @@ function _merge3(b, l, r, key, ctx, path) {
       const ldm = _mergeByNewer(b, l, r, ctx, path, [{ keys: ['endOverridden', 'endAt'], sig: function(o) { return o && o.endOverridden ? [true, o.endAt] : [false, null]; } }]);
       // One side made it a barge transfer while the other linked a deal / entered a BL:
       // a transfer has neither (the merged record stays a transfer).
-      if (_isPlainObj(ldm) && ldm.kind === 'transfer') { delete ldm.dealId; delete ldm.blQty; delete ldm.blAt; delete ldm.blDate; }
+      if (_isPlainObj(ldm) && ldm.kind === 'transfer') { delete ldm.dealId; delete ldm.deal2; delete ldm.blQty; delete ldm.blAt; delete ldm.blDate; }
       return ldm;
     }
     if (key === 'loadingDeals[]' && _isPlainObj(b)) return _mergeByNewer(b, l, r, ctx, path);

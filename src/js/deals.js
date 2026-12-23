@@ -3,6 +3,9 @@
    at a time. A loading record names the deal it lifts from (dealId); once it
    is marked Completed the quantity on its BL (blQty) is what the deal loses.
    Scheduled (uncompleted) loadings count as committed against the balance.
+   A loading too big for what its deal has left can take the rest from a second
+   deal of the same supplier (deal2: { id, first } — the first deal gives up to
+   `first` MT, the second the rest).
    Deals live in the workspace payload (loadingDeals, merged by id) and in
    the same local store as the loading records.
    ══════════════════════════════════════════════════════ */
@@ -10,7 +13,28 @@ let _dealEditingId = null;
 function _dealById(id, withDeleted) { return (_loadingDeals || []).find(function(d) { return d && d.id === id && (withDeleted || !d.deletedAt); }) || null; }
 function _dealLabel(d) {
   if (!d) return '';
-  return [d.supplier || 'Deal', d.ref ? d.ref : '', (Number(d.qty) || 0).toLocaleString() + ' MT ' + (d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO'), d.date ? _dealDateStr(d.date) : ''].filter(Boolean).join(' · ');
+  const dm = _dealMonth(d), shown = d.date && String(d.date).slice(0, 7) === dm; // the month is said when the date does not already say it
+  return [d.supplier || 'Deal', d.ref ? d.ref : '', (Number(d.qty) || 0).toLocaleString() + ' MT ' + (d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO'), d.date ? _dealDateStr(d.date) : '', dm && !shown ? _dealMonthStr(dm) : ''].filter(Boolean).join(' · ');
+}
+// The month the deal was done: as entered (YYYY-MM), else the month of the deal date.
+function _dealMonth(d) {
+  if (d && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(d.month || ''))) return d.month;
+  return d && /^\d{4}-(0[1-9]|1[0-2])/.test(String(d.date || '')) ? String(d.date).slice(0, 7) : '';
+}
+// "Dec 2026" / "December 2026" (always three letters when short — a locale's "Sept" is not used)
+function _dealMonthStr(ym, long) {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(ym || ''));
+  if (!m) return '';
+  const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], n = names[Number(m[2]) - 1];
+  return (long ? n : n.slice(0, 3)) + ' ' + m[1];
+}
+function _dealGrade(d) { return d && d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO'; }
+// One supplier however its name is typed on different deals ("ARAMCO" / "Aramco ").
+function _dealSupplierKey(d) { return String((d && d.supplier) || '').replace(/\s+/g, ' ').trim().toUpperCase(); }
+// Short name of a deal next to another of the same supplier: reference, else its month, else its date.
+function _dealShort(d) {
+  if (!d) return '';
+  return [String(d.supplier || '').replace(/\s+/g, ' ').trim() || 'Deal', d.ref || _dealMonthStr(_dealMonth(d)) || (d.date ? _dealDateStr(d.date) : '')].filter(Boolean).join(' · ');
 }
 function _dealDateStr(ymd) {
   const d = new Date(String(ymd) + 'T00:00:00');
@@ -22,6 +46,37 @@ function _mtStr(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toLocal
 function _xlMt(v) { return Number(v) % 1 ? '#,##0.###' : '#,##0'; }
 // What a completed loading lifted: the BL quantity, or the planned quantity until a BL figure is entered.
 function _loadingLifted(r) { return r.blQty != null && r.blQty !== '' && !isNaN(Number(r.blQty)) ? Number(r.blQty) : (Number(r.qty) || 0); }
+// The second deal of a split loading (null when it has none, or that deal is gone).
+function _loadingDeal2(r) {
+  const x = r && r.dealId && r.deal2;
+  return x && x.id && x.id !== r.dealId && _dealById(x.id, true) && !_dealById(x.id, true).deletedAt ? x : null;
+}
+// What a loading takes from each deal: [{ dealId, qty }] — the BL quantity once completed
+// (the planned quantity before, or with planned = true). A split loading gives its first
+// deal up to deal2.first MT and its second deal the rest.
+function _loadingDealParts(r, planned) {
+  if (!r || !r.dealId) return [];
+  const total = r.completed && !planned ? _loadingLifted(r) : (Number(r.qty) || 0);
+  const x = _loadingDeal2(r);
+  if (!x) return [{ dealId: r.dealId, qty: total }];
+  const first = Math.max(0, Math.min(total, Number(x.first) || 0));
+  return [{ dealId: r.dealId, qty: first }, { dealId: x.id, qty: Math.round((total - first) * 1000) / 1000 }];
+}
+function _loadingDealPart(r, dealId, planned) {
+  const p = _loadingDealParts(r, planned).find(function(x) { return x.dealId === dealId; });
+  return p ? p.qty : 0;
+}
+// "Deal: …" of a loading — both deals with their share when it is split.
+function _loadingDealTxt(r) {
+  const parts = _loadingDealParts(r);
+  if (parts.length < 2) return _dealById(r.dealId) ? _dealLabel(_dealById(r.dealId)) : '';
+  return parts.map(function(p) { return _dealShort(_dealById(p.dealId, true)) + ' ' + _mtStr(p.qty) + ' MT'; }).join(' + ');
+}
+// The loading no longer lifts from that deal: the other deal of a split takes all of it.
+function _loadingDropDeal(r, dealId) {
+  if (r.dealId === dealId) { const x = _loadingDeal2(r); if (x) r.dealId = x.id; else delete r.dealId; delete r.deal2; }
+  else if (r.deal2 && r.deal2.id === dealId) delete r.deal2;
+}
 // A lifting's BL date: the date entered (YYYY-MM-DD), else the day it was marked
 // Completed (older records), else the loading's end. {ymd, entered}.
 function _loadingBlDate(r) {
@@ -35,20 +90,28 @@ function _dealLiftingRows(d) {
   let left = st.bought;
   const lifted = st.loadings.filter(function(r) { return r.completed; }).map(function(r) {
     const bd = _loadingBlDate(r);
-    return { rec: r, blDate: bd.ymd, blDateEntered: bd.entered, qty: _loadingLifted(r), blEntered: r.blQty != null && r.blQty !== '' && !isNaN(Number(r.blQty)) };
+    return { rec: r, blDate: bd.ymd, blDateEntered: bd.entered, qty: _loadingDealPart(r, d.id), planned: _loadingDealPart(r, d.id, true), split: _dealSplitNote(r, d.id), blEntered: r.blQty != null && r.blQty !== '' && !isNaN(Number(r.blQty)) };
   }).sort(function(a, b) { return String(a.blDate).localeCompare(String(b.blDate)) || ((a.rec.completedAt || 0) - (b.rec.completedAt || 0)); });
   lifted.forEach(function(x) { left -= x.qty; x.leftAfter = left; });
   const scheduled = st.loadings.filter(function(r) { return !r.completed; });
   return { st: st, lifted: lifted, scheduled: scheduled };
 }
+// A split lifting seen from one of its deals: what the other deal gave. '' when not split.
+function _dealSplitNote(r, dealId) {
+  const parts = _loadingDealParts(r);
+  if (parts.length < 2) return '';
+  const o = parts.find(function(p) { return p.dealId !== dealId; });
+  return 'Split loading — ' + _mtStr(o.qty) + ' MT from ' + _dealShort(_dealById(o.dealId, true));
+}
 function _dealLoadings(dealId) {
-  return (_loadingRecords || []).filter(function(r) { return r && !r.deletedAt && r.kind !== 'transfer' && r.dealId === dealId; })
+  return (_loadingRecords || []).filter(function(r) { return r && !r.deletedAt && r.kind !== 'transfer' && (r.dealId === dealId || (_loadingDeal2(r) || {}).id === dealId); })
     .sort(function(a, b) { return new Date(a.startAt) - new Date(b.startAt); });
 }
 function _dealStats(d) {
   const ls = _dealLoadings(d.id);
   let lifted = 0, committed = 0, liftings = 0;
-  ls.forEach(function(r) { if (r.completed) { lifted += _loadingLifted(r); liftings++; } else committed += Number(r.qty) || 0; });
+  ls.forEach(function(r) { if (r.completed) { lifted += _loadingDealPart(r, d.id); liftings++; } else committed += _loadingDealPart(r, d.id); });
+  lifted = Math.round(lifted * 1000) / 1000; committed = Math.round(committed * 1000) / 1000;
   const bought = Number(d.qty) || 0;
   return { loadings: ls, bought: bought, lifted: lifted, liftings: liftings, committed: committed, remaining: bought - lifted, available: bought - lifted - committed };
 }
@@ -57,9 +120,9 @@ function _dealsOpen(grade) {
   return (_loadingDeals || []).filter(function(d) { return d && !d.deletedAt && d.status !== 'closed' && (!grade || (d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO') === grade); })
     .sort(function(a, b) { return String(a.date || '').localeCompare(String(b.date || '')) || ((a.createdAt || 0) - (b.createdAt || 0)); });
 }
-// The deal a new loading lifts from: an open deal of that grade at that terminal with
-// quantity still available, else the oldest open deal of the grade with quantity available,
-// else any open deal of the grade (the page shows the shortfall).
+// The deal a new loading lifts from: an open deal of that grade at that terminal that can
+// take it (alone, or with the same supplier's other deal), else the oldest such deal, else
+// one with quantity available, else any open deal of the grade (the page shows the shortfall).
 function _autoDealFor(grade, terminal, qty) {
   const open = _dealsOpen(grade);
   if (!open.length) return null;
@@ -67,7 +130,12 @@ function _autoDealFor(grade, terminal, qty) {
   const q = Number(qty) || 0;
   const byTerminal = function(pool) { return (t && pool.find(function(d) { return String(d.terminal || '').trim().toLowerCase() === t; })) || pool[0]; };
   // Deals with room for the whole loading first, then any with quantity free, then any open deal.
-  const fits = q > 0 ? open.filter(function(d) { return _dealStats(d).available >= q; }) : [];
+  // A deal can take the loading when it has room for all of it — or when it has something left
+  // and the same supplier's other open deal covers the rest (the form splits the loading over
+  // the two, so the older deal is finished first).
+  const free = function(d) { return _dealStats(d).available; };
+  const withOther = function(d) { const a = free(d); return a > 0 && a < q && open.some(function(o) { return o.id !== d.id && _dealSupplierKey(o) === _dealSupplierKey(d) && free(o) >= q - a; }); };
+  const fits = q > 0 ? open.filter(function(d) { return free(d) >= q || withOther(d); }) : [];
   if (fits.length) return byTerminal(fits);
   const avail = open.filter(function(d) { return _dealStats(d).available > 0; });
   return byTerminal(avail.length ? avail : open);
@@ -116,6 +184,71 @@ function _ldRefreshDealSelect(preferId, reason) {
   }
   sel.value = want;
   sel.disabled = !list.length && !want;
+  _ldRefreshSplit();
+}
+/* The second deal of the Loading form ("Rest from"): offered when the supplier of the deal
+   picked has another open deal of the grade. While the operator has not set it, it is picked
+   when the loading is bigger than what the first deal has free — the first deal gives what
+   it has, the second the rest.
+   own: undefined = refresh · null = back to automatic (form cleared, first deal changed by
+   hand) · false = the record edited is not split (kept so) · { id, first } = its split. */
+function _ldRefreshSplit(own) {
+  const wrap = document.getElementById('ld-split'), sel2 = document.getElementById('ld-deal2'), fEl = document.getElementById('ld-deal-first');
+  if (!wrap || !sel2 || !fEl) return;
+  let want = sel2.value;
+  if (own !== undefined) {
+    if (own) { sel2.dataset.manual = '1'; sel2.dataset.own = own.id; want = own.id; fEl.value = own.first; }
+    else { delete sel2.dataset.own; if (own === false) sel2.dataset.manual = '1'; else delete sel2.dataset.manual; want = ''; fEl.value = ''; }
+  }
+  const p = _dealById((document.getElementById('ld-deal') || {}).value || '');
+  const qty = parseFloat((document.getElementById('ld-qty') || {}).value) || 0;
+  const firstWrap = document.getElementById('ld-deal-first-wrap'), msg = document.getElementById('ld-split-msg');
+  const hide = function() { wrap.hidden = true; sel2.innerHTML = '<option value="">No</option>'; sel2.value = ''; if (firstWrap) firstWrap.style.display = 'none'; if (msg) msg.textContent = ''; };
+  if (!p || (typeof _ldKind === 'function' && _ldKind() === 'transfer')) { hide(); return; }
+  const grade = _dealGrade(p);
+  const editing = _loadingEditingId ? (_loadingRecords || []).find(function(r) { return r && r.id === _loadingEditingId; }) : null;
+  // free to plan, this loading's own share (while it is being edited) not counted against it
+  const free = function(d) { return _dealStats(d).available + (editing && !editing.completed ? _loadingDealPart(editing, d.id) : 0); };
+  let list = _dealsOpen(grade).filter(function(d) { return d.id !== p.id && _dealSupplierKey(d) === _dealSupplierKey(p); });
+  const ownD = sel2.dataset.own && sel2.dataset.own !== p.id ? _dealById(sel2.dataset.own) : null;
+  if (ownD && _dealGrade(ownD) === grade && !list.some(function(d) { return d.id === ownD.id; })) list = list.concat([ownD]);
+  if (!list.length) { hide(); return; }
+  const pFree = free(p), r3 = function(x) { return Math.round(x * 1000) / 1000; };
+  if (sel2.dataset.manual !== '1') {
+    want = '';
+    if (qty > 0 && pFree > 0 && pFree < qty) {
+      const room = list.filter(function(d) { return d.status !== 'closed' && free(d) > 0; });
+      const c = room.find(function(d) { return free(d) >= qty - pFree; }) || room.slice().sort(function(a, b) { return free(b) - free(a); })[0];
+      if (c) { want = c.id; fEl.value = String(r3(pFree)); }
+    }
+    if (!want) fEl.value = '';
+  }
+  sel2.innerHTML = '<option value="">No — all from the deal above</option>' + list.map(function(d) {
+    return '<option value="' + esc(d.id) + '">' + esc(_dealLabel(d)) + ' — ' + esc(d.status === 'closed' ? 'closed deal' : _mtStr(free(d)) + ' MT available') + '</option>';
+  }).join('');
+  sel2.value = list.some(function(d) { return d.id === want; }) ? want : '';
+  wrap.hidden = false;
+  const d2 = sel2.value ? _dealById(sel2.value) : null;
+  if (firstWrap) firstWrap.style.display = d2 ? '' : 'none';
+  if (!msg) return;
+  if (!d2) { msg.className = 'ld-split-msg' + (qty > 0 && pFree < qty ? ' warn' : ''); msg.textContent = qty > 0 && pFree < qty ? 'The deal above has ' + _mtStr(Math.max(0, pFree)) + ' MT free for this ' + _mtStr(qty) + ' MT loading — the rest can come from this supplier\'s other deal.' : ''; return; }
+  const first = parseFloat(fEl.value), ok = !isNaN(first) && first >= 0 && first <= qty;
+  const rest = ok ? r3(qty - first) : 0, short = ok && (first > pFree || rest > free(d2));
+  msg.className = 'ld-split-msg' + (!ok || short ? ' warn' : '');
+  msg.textContent = !ok ? 'Enter how much of the ' + _mtStr(qty) + ' MT comes from the deal above.'
+    : _mtStr(first) + ' MT from ' + _dealShort(p) + ' + ' + _mtStr(rest) + ' MT from ' + _dealShort(d2) + (short ? ' — more than ' + (first > pFree ? 'the first' : 'the second') + ' deal has free.' : '.');
+}
+// "Rest from" picked by hand: the first deal gives what it has free, unless a figure is already there.
+function _ldSplitPicked() {
+  const sel2 = document.getElementById('ld-deal2'), fEl = document.getElementById('ld-deal-first');
+  if (!sel2 || !fEl) return;
+  sel2.dataset.manual = '1';
+  if (sel2.value && fEl.value === '') {
+    const p = _dealById((document.getElementById('ld-deal') || {}).value || ''), qty = parseFloat((document.getElementById('ld-qty') || {}).value) || 0;
+    const editing = _loadingEditingId ? (_loadingRecords || []).find(function(r) { return r && r.id === _loadingEditingId; }) : null;
+    if (p) fEl.value = String(Math.round(Math.max(0, Math.min(qty, _dealStats(p).available + (editing && !editing.completed ? _loadingDealPart(editing, p.id) : 0))) * 1000) / 1000);
+  }
+  _ldRefreshSplit();
 }
 
 /* Completing a loading asks for the quantity on the BL — that is what the deal loses. */
@@ -155,17 +288,51 @@ function _openBlModal(rec, mode, opts) {
     if (!v) { const end = new Date(rec.endAt), now = new Date(); v = _localDateInputStr(!isNaN(end.getTime()) && end < now ? end : now); }
     bd.value = v;
   }
+  // A loading split over two deals: how much of the BL the first deal gives (it is filled
+  // first — up to what was planned from it and what it has left), the second gives the rest.
+  const fw = document.getElementById('bl-first-wrap'), fi = document.getElementById('bl-first'), x = _loadingDeal2(rec);
+  if (fw && fi) {
+    fw.style.display = x ? '' : 'none';
+    fi.value = '';
+    if (x) {
+      const d1 = _dealById(rec.dealId, true), lbl = document.getElementById('bl-first-label');
+      if (lbl) lbl.textContent = 'Of which from ' + _dealShort(d1) + ' (MT)';
+      fi.dataset.auto = rec.completed ? '' : '1';
+      fi.value = rec.completed ? _loadingDealPart(rec, rec.dealId) : _blFirstDefault(rec, Number(q.value) || 0);
+    }
+  }
   _blPreview();
   m.style.display = 'flex';
   setTimeout(function() { try { q.focus(); q.select(); } catch (e) {} }, 30);
 }
-function _blPreview() {
+// The first deal's share of a BL quantity: what was planned from it, not more than it has left.
+function _blFirstDefault(rec, q) {
+  const x = _loadingDeal2(rec), d1 = _dealById(rec.dealId, true);
+  if (!x || !d1) return q;
+  const left = _dealStats(d1).remaining + (rec.completed ? _loadingDealPart(rec, d1.id) : 0);
+  return Math.round(Math.max(0, Math.min(q, Number(x.first) || 0, left)) * 1000) / 1000;
+}
+function _blPreview(fromQty) {
   const el = document.getElementById('bl-deal');
   if (!el || !_blModal) return;
   const rec = (_loadingRecords || []).find(function(r) { return r && r.id === _blModal.id; });
   if (!rec) return;
   const grade = rec.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
   const q = parseFloat(document.getElementById('bl-qty').value);
+  const x2 = _loadingDeal2(rec), fi = document.getElementById('bl-first');
+  if (x2 && fi) {
+    // the BL figure typed: the first deal's share follows it until the operator sets the share
+    if (fromQty && fi.dataset.auto === '1') fi.value = _blFirstDefault(rec, isNaN(q) ? 0 : q);
+    const d1 = _dealById(rec.dealId, true), d2 = _dealById(x2.id, true), qq = isNaN(q) ? 0 : q;
+    const f = parseFloat(fi.value), first = isNaN(f) ? 0 : Math.max(0, Math.min(qq, f)), rest = Math.round((qq - first) * 1000) / 1000;
+    const line = function(d, take) {
+      const before = _dealStats(d).remaining + (rec.completed ? _loadingDealPart(rec, d.id) : 0), after = Math.round((before - take) * 1000) / 1000;
+      return '<b>' + esc(_dealShort(d)) + '</b> gives ' + esc(_mtStr(take)) + ' MT — left to lift ' + esc(_mtStr(before)) + ' → <b>' + esc(_mtStr(after)) + ' MT</b>' +
+        (after < 0 ? ' <span style="color:var(--red);font-weight:700">— more than the deal has left</span>' : '');
+    };
+    el.innerHTML = 'Split over two deals<br>' + line(d1, first) + '<br>' + line(d2, rest);
+    return;
+  }
   const d = rec.dealId ? _dealById(rec.dealId) : null;
   if (!d || d.deletedAt) {
     el.innerHTML = 'Not linked to a deal — nothing is deducted from a bulk purchase.' + (_dealsOpen(grade).length ? ' Link it on the <b>Loading Deals</b> page.' : '');
@@ -209,19 +376,30 @@ function blConfirm() {
   const bdEl = document.getElementById('bl-date'), blDate = bdEl ? String(bdEl.value || '') : '';
   if (bdEl && !/^\d{4}-\d{2}-\d{2}$/.test(blDate)) { alert('Enter the BL date.'); return; }
   const m = _blModal;
+  const rec0 = (_loadingRecords || []).find(function(r) { return r && r.id === m.id; });
+  const fi = document.getElementById('bl-first'), split = rec0 && !rec0.deletedAt ? _loadingDeal2(rec0) : null;
+  let first = null;
+  if (split && fi) {
+    first = parseFloat(fi.value);
+    if (isNaN(first) || first < 0 || first > q) { alert('Enter how much of the ' + _mtStr(q) + ' MT comes from the first deal (0 to ' + _mtStr(q) + ').'); return; }
+  }
   closeBlModal();
-  const rec = (_loadingRecords || []).find(function(r) { return r && r.id === m.id; });
+  const rec = rec0;
   if (!rec || rec.deletedAt) { showToast('That loading is no longer in the list.', 'warning'); return; }
   const grade = rec.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
+  const setSplit = function() { if (first != null && _loadingDeal2(rec)) rec.deal2 = { id: rec.deal2.id, first: first }; };
   if (m.mode === 'complete') {
     if (rec.completed) { showToast('That loading is already marked Completed' + (rec.blQty != null ? ' (BL ' + _mtStr(rec.blQty) + ' MT)' : '') + '.', 'warning'); _refreshLoadingConsumers(); return; }
+    setSplit();
     markLoadingRecordDone(rec.id, q, blDate); // saves, re-renders the list, forecast and deals
     const d = rec.dealId ? _dealById(rec.dealId) : null;
-    const dealTxt = d ? ' Deal ' + (d.supplier || '') + ': ' + _mtStr(_dealStats(d).remaining) + ' MT left to lift.' : '';
+    const dealTxt = _loadingDealParts(rec).length > 1
+      ? ' ' + _loadingDealParts(rec).map(function(p) { const dd = _dealById(p.dealId, true); return _dealShort(dd) + ': ' + _mtStr(_dealStats(dd).remaining) + ' MT left to lift'; }).join(' · ') + '.'
+      : d ? ' Deal ' + (d.supplier || '') + ': ' + _mtStr(_dealStats(d).remaining) + ' MT left to lift.' : '';
     if (m.opts && m.opts.fromForecast) showToast('Loading at ' + (rec.terminal || 'the terminal') + ' marked Completed (BL ' + _mtStr(q) + ' MT ' + grade + ').' + dealTxt + ' Now record the reload in the barge\'s ROB so the stock shows.', 'success', 8000);
     else showToast('Loading at ' + (rec.terminal || 'the terminal') + ' marked Completed — BL ' + _mtStr(q) + ' MT ' + grade + '.' + dealTxt, 'success', 6000);
   } else {
-    rec.blQty = q; rec.blAt = Date.now(); if (blDate) rec.blDate = blDate; _touchLoading(rec);
+    rec.blQty = q; rec.blAt = Date.now(); if (blDate) rec.blDate = blDate; setSplit(); _touchLoading(rec);
     saveLoadingRecords();
     renderLoadingList();
     _refreshLoadingConsumers();
@@ -241,11 +419,17 @@ function dealToggleForm(show) {
     if (!_dealEditingId) {
       const dt = document.getElementById('dl-date');
       if (dt && !dt.value) dt.value = _localDateInputStr(new Date());
+      _dealMonthFollow();
       document.getElementById('deal-form-title').textContent = 'New Deal';
       document.getElementById('deal-submit-label').textContent = 'Add Deal';
     }
     try { document.getElementById('dl-supplier').focus(); } catch (e) {}
   }
+}
+// The deal done month follows the deal date until it is set by hand.
+function _dealMonthFollow() {
+  const dt = document.getElementById('dl-date'), mEl = document.getElementById('dl-month');
+  if (dt && mEl && mEl.dataset.manual !== '1' && /^\d{4}-\d{2}/.test(dt.value || '')) mEl.value = dt.value.slice(0, 7);
 }
 function _readDealForm() {
   const supplier = (document.getElementById('dl-supplier')?.value || '').trim();
@@ -255,12 +439,15 @@ function _readDealForm() {
   const date = document.getElementById('dl-date')?.value || '';
   const ref = (document.getElementById('dl-ref')?.value || '').trim();
   const notes = (document.getElementById('dl-notes')?.value || '').trim();
+  const month = (document.getElementById('dl-month')?.value || '').trim();
+  if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) { alert('Enter the deal done month as YYYY-MM (e.g. 2026-12), or leave it empty to use the month of the deal date.'); return null; }
   if (!supplier) { alert('Enter the supplier.'); return null; }
   if (isNaN(qty) || qty <= 0) { alert('Enter the quantity bought (MT), greater than 0.'); return null; }
-  return { supplier: supplier, terminal: terminal, grade: grade, qty: qty, date: date, ref: ref, notes: notes };
+  return { supplier: supplier, terminal: terminal, grade: grade, qty: qty, date: date, ref: ref, notes: notes, month: month || (date ? date.slice(0, 7) : '') };
 }
 function _clearDealForm() {
-  ['dl-supplier', 'dl-terminal', 'dl-qty', 'dl-ref', 'dl-notes', 'dl-date'].forEach(function(id) { const el = document.getElementById(id); if (el) el.value = ''; });
+  const mEl = document.getElementById('dl-month'); if (mEl) delete mEl.dataset.manual;
+  ['dl-supplier', 'dl-terminal', 'dl-qty', 'dl-ref', 'dl-notes', 'dl-date', 'dl-month'].forEach(function(id) { const el = document.getElementById(id); if (el) el.value = ''; });
   const g = document.getElementById('dl-grade'); if (g) g.value = 'VLSFO';
 }
 function dealSubmit() {
@@ -275,7 +462,7 @@ function dealSubmit() {
       const oldGrade = d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
       const linked = oldGrade !== data.grade ? _dealLoadings(d.id) : [];
       if (linked.length && !confirm(linked.length + ' ' + oldGrade + ' loading(s) lift from this deal. Change it to ' + data.grade + ' and unlink them?')) return;
-      linked.forEach(function(r) { delete r.dealId; _touchLoading(r); });
+      linked.forEach(function(r) { _loadingDropDeal(r, d.id); _touchLoading(r); });
       Object.assign(d, data); _touchDeal(d);
     }
   } else {
@@ -297,6 +484,8 @@ function dealEdit(id) {
   document.getElementById('dl-grade').value = d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
   document.getElementById('dl-qty').value = d.qty || '';
   document.getElementById('dl-date').value = d.date || '';
+  const mEl = document.getElementById('dl-month');
+  if (mEl) { mEl.value = _dealMonth(d); if (d.month && d.date && String(d.date).slice(0, 7) !== d.month) mEl.dataset.manual = '1'; else delete mEl.dataset.manual; }
   document.getElementById('dl-ref').value = d.ref || '';
   document.getElementById('dl-notes').value = d.notes || '';
   document.getElementById('deal-form-title').textContent = 'Edit Deal';
@@ -325,8 +514,8 @@ function dealReopen(id) {
 function dealDelete(id) {
   const d = _dealById(id); if (!d) return;
   const ls = _dealLoadings(id);
-  if (!confirm('Remove the deal "' + (d.supplier || '') + '"?' + (ls.length ? '\n\n' + ls.length + ' loading(s) lift from it — they stay, unlinked from any deal.' : ''))) return;
-  ls.forEach(function(r) { delete r.dealId; _touchLoading(r); });
+  if (!confirm('Remove the deal "' + (d.supplier || '') + '"?' + (ls.length ? '\n\n' + ls.length + ' loading(s) lift from it — they stay, unlinked from this deal.' : ''))) return;
+  ls.forEach(function(r) { _loadingDropDeal(r, id); _touchLoading(r); });
   d.deletedAt = Date.now(); d.updatedAt = Date.now();
   saveLoadingDeals(); renderDeals(); renderLoadingList(); _ldRefreshDealSelect();
 }
@@ -335,13 +524,15 @@ function dealLinkLoading(dealId, loadingId) {
   const rec = (_loadingRecords || []).find(function(r) { return r && r.id === loadingId; });
   const d = _dealById(dealId);
   if (!rec || !d) return;
-  rec.dealId = dealId; _touchLoading(rec);
+  rec.dealId = dealId; delete rec.deal2; _touchLoading(rec);
   saveLoadingRecords(); renderDeals(); renderLoadingList();
 }
-function dealUnlinkLoading(loadingId) {
+// Unlinks a loading from the deal whose card the × is on (the other deal of a split takes all of it).
+function dealUnlinkLoading(loadingId, dealId) {
   const rec = (_loadingRecords || []).find(function(r) { return r && r.id === loadingId; });
   if (!rec) return;
-  delete rec.dealId; _touchLoading(rec);
+  if (dealId) _loadingDropDeal(rec, dealId); else { delete rec.dealId; delete rec.deal2; }
+  _touchLoading(rec);
   saveLoadingRecords(); renderDeals(); renderLoadingList();
 }
 function _dealCardHtml(d, operator) {
@@ -363,11 +554,12 @@ function _dealCardHtml(d, operator) {
     const when = r.completed ? fmt24(new Date(r.completedAt || r.endAt)) : fmt24(new Date(r.startAt));
     const act = operator ? '<td class="deal-act">' +
       (r.completed ? '<button class="btn btn-secondary btn-sm" onclick="editLoadingBl(\'' + escJs(r.id) + '\')" title="BL date and quantity">BL</button> ' : '<button class="btn btn-primary btn-sm" onclick="completeLoadingPrompt(\'' + escJs(r.id) + '\')" title="Mark Completed — asks for the BL quantity">Done</button> ') +
-      '<button class="btn btn-secondary btn-sm" onclick="dealUnlinkLoading(\'' + escJs(r.id) + '\')" title="Unlink from this deal">×</button></td>' : '';
+      '<button class="btn btn-secondary btn-sm" onclick="dealUnlinkLoading(\'' + escJs(r.id) + '\', \'' + escJs(d.id) + '\')" title="Unlink from this deal">×</button></td>' : '';
+    const note = _dealSplitNote(r, d.id), splitTag = note ? ' <span class="ld-chip deal-split" title="' + esc(note) + '">SPLIT</span>' : '';
     return '<tr class="' + (r.completed ? 'done' : '') + '"><td>' + (lx ? esc(_dealDateStr(lx.blDate)) + (lx.blDateEntered ? '' : ' <span title="No BL date entered — the day it was marked Completed" style="color:var(--amber)">*</span>') : esc(when)) + '</td><td>' + _bargePill(_resolveRecordBargeName(r), ldMap) + _ld3pTag(r) + '</td><td>' + esc(r.terminal || '—') + '</td>' +
-      '<td class="n">' + esc(_mtStr(r.qty)) + '</td><td class="n">' + (r.completed ? '<b>' + esc(_mtStr(_loadingLifted(r))) + '</b>' + (r.blQty == null ? ' <span title="No BL figure entered — the planned quantity is used" style="color:var(--amber)">*</span>' : '') : '—') + '</td>' +
+      '<td class="n">' + esc(_mtStr(_loadingDealPart(r, d.id, true))) + '</td><td class="n">' + (r.completed ? '<b>' + esc(_mtStr(_loadingDealPart(r, d.id))) + '</b>' + (r.blQty == null ? ' <span title="No BL figure entered — the planned quantity is used" style="color:var(--amber)">*</span>' : '') : '—') + '</td>' +
       '<td class="n">' + (lx ? esc(_mtStr(lx.leftAfter)) : '—') + '</td>' +
-      '<td>' + (r.completed ? '<span class="ld-chip" style="background:var(--green-lt);color:var(--green)">LIFTED</span>' : '<span class="ld-chip" style="background:var(--amber-lt);color:var(--amber)">SCHEDULED</span>') + '</td>' + act + '</tr>';
+      '<td>' + (r.completed ? '<span class="ld-chip" style="background:var(--green-lt);color:var(--green)">LIFTED</span>' : '<span class="ld-chip" style="background:var(--amber-lt);color:var(--amber)">SCHEDULED</span>') + splitTag + '</td>' + act + '</tr>';
   });
   const linked = {}; (_loadingRecords || []).forEach(function(r) { if (r && r.dealId) linked[r.id] = 1; });
   const linkable = operator && !closed ? (_loadingRecords || []).filter(function(r) { return r && !r.deletedAt && r.kind !== 'transfer' && (!r.dealId || !_dealById(r.dealId)) && (r.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO') === grade; })
@@ -381,6 +573,7 @@ function _dealCardHtml(d, operator) {
   return '<div class="card deal-card' + (closed ? ' deal-closed' : '') + '" data-deal-id="' + esc(d.id) + '">' +
     '<div class="deal-head"><span class="deal-name">' + esc(d.supplier || 'Deal') + '</span>' +
       '<span class="deal-pill" style="background:' + gbg + ';color:' + gc + '">' + esc(grade) + '</span>' +
+      (_dealMonth(d) ? '<span class="deal-pill deal-month" title="Deal done month">' + esc(_dealMonthStr(_dealMonth(d)).toUpperCase()) + '</span>' : '') +
       (closed ? '<span class="deal-pill" style="background:var(--surface2);color:var(--sub)">CLOSED</span>' : '') +
       '<span class="deal-meta">' + esc([d.ref ? 'Ref ' + d.ref : '', d.date ? _dealDateStr(d.date) : '', d.terminal ? 'Lifted at ' + d.terminal : ''].filter(Boolean).join(' · ')) + '</span>' +
       (d.notes ? '<span class="deal-meta">— ' + esc(d.notes) + '</span>' : '') + '</div>' +
@@ -410,20 +603,22 @@ function _dealReportData(id) {
   const grade = d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
   const head = [
     ['Supplier', d.supplier || ''], ['Reference', d.ref || '—'], ['Grade', grade], ['Terminal', d.terminal || '—'],
-    ['Deal date', d.date ? _dealDateStr(d.date) : '—'], ['Status', d.status === 'closed' ? 'Closed' : 'Open'],
+    ['Deal date', d.date ? _dealDateStr(d.date) : '—'], ['Deal done month', _dealMonthStr(_dealMonth(d), true) || '—'], ['Status', d.status === 'closed' ? 'Closed' : 'Open'],
   ];
-  const sums = [['Bought', st.bought], ['Lifted (per BL)', st.lifted], ['Left to lift', st.remaining], ['Scheduled', st.committed], ['Free to plan', st.available]];
+  const sums = [['Bought', st.bought], ['Lifted', st.lifted], ['Left to lift', st.remaining], ['Scheduled', st.committed], ['Free to plan', st.available]];
+  // a loading split over two deals shows its share of this deal, and says where the rest came from
   const lifted = lr.lifted.map(function(x, i) {
     const r = x.rec;
     return { n: i + 1, blDate: _dealDateStr(x.blDate) + (x.blDateEntered ? '' : ' *'), barge: _ldBargeLabel(r) || '', terminal: r.terminal || '',
-      planned: Number(r.qty) || 0, bl: x.qty, blMark: x.blEntered ? '' : ' *', left: x.leftAfter };
+      planned: x.planned, bl: x.qty, blMark: x.blEntered ? '' : ' *', left: x.leftAfter, remark: x.split };
   });
   const scheduled = lr.scheduled.map(function(r) {
-    return { when: fmt24(new Date(r.startAt)), barge: _ldBargeLabel(r) || '', terminal: r.terminal || '', planned: Number(r.qty) || 0 };
+    return { when: fmt24(new Date(r.startAt)), barge: _ldBargeLabel(r) || '', terminal: r.terminal || '', planned: _loadingDealPart(r, d.id), remark: _dealSplitNote(r, d.id) };
   });
   const anyStar = lr.lifted.some(function(x) { return !x.blDateEntered || !x.blEntered; });
+  const anySplit = lifted.concat(scheduled).some(function(x) { return !!x.remark; });
   const safe = String((d.supplier || 'Deal') + (d.ref ? ' ' + d.ref : '') + (d.date ? ' ' + d.date : '')).replace(/[^\w.\- ]+/g, '_').trim();
-  return { d: d, grade: grade, head: head, sums: sums, lifted: lifted, scheduled: scheduled, anyStar: anyStar, file: 'FLOW_Lifting_Report_' + safe.replace(/\s+/g, '_'), generated: fmt24(new Date()) };
+  return { d: d, st: st, grade: grade, head: head, sums: sums, lifted: lifted, scheduled: scheduled, anyStar: anyStar, anySplit: anySplit, file: 'FLOW_Lifting_Report_' + safe.replace(/\s+/g, '_'), generated: fmt24(new Date()) };
 }
 async function _dealExportBusy(btn, fn) {
   const label = btn ? btn.innerHTML : '';
@@ -440,48 +635,42 @@ async function dealExportLiftingExcel(id, btn) {
     const ExcelJS = await _loadExcelJS();
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Lifting report');
-    ws.columns = [{ width: 6 }, { width: 16 }, { width: 14 }, { width: 24 }, { width: 14 }, { width: 14 }, { width: 16 }];
-    const thin = { style: 'thin', color: { argb: 'FFD8E0E8' } }, border = { top: thin, bottom: thin, left: thin, right: thin };
-    const title = function(r, text, font) { ws.mergeCells('A' + r + ':G' + r); const c = ws.getCell('A' + r); c.value = text; c.font = font; };
-    title(1, 'Lifting report — ' + (R.d.supplier || 'Deal') + ' · ' + R.grade, { bold: true, size: 14, color: { argb: 'FF0D1B2A' } });
-    title(2, 'Generated ' + R.generated, { size: 9, color: { argb: 'FF8A9BAC' } });
-    let r = 4;
-    R.head.forEach(function(h) { ws.getCell('A' + r).value = h[0]; ws.mergeCells('A' + r + ':B' + r); ws.getCell('A' + r).font = { bold: true, color: { argb: 'FF4A6278' } }; ws.getCell('C' + r).value = h[1]; ws.mergeCells('C' + r + ':D' + r); r++; });
-    r = 4;
-    R.sums.forEach(function(sm) { ws.getCell('E' + r).value = sm[0] + ' (MT)'; ws.mergeCells('E' + r + ':F' + r); ws.getCell('E' + r).font = { bold: true, color: { argb: 'FF4A6278' } }; const c = ws.getCell('G' + r); c.value = Math.round(sm[1] * 1000) / 1000; c.numFmt = _xlMt(c.value); c.font = { bold: sm[0] === 'Left to lift' }; r++; });
-    r = Math.max(r, 4 + R.head.length) + 1;
-    const header = function(cells) {
-      const row = ws.getRow(r);
-      cells.forEach(function(h, i) { const c = row.getCell(i + 1); c.value = h; c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D1B2A' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = border; });
-      row.height = 24; r++;
-    };
-    title(r, 'Liftings (in BL-date order)', { bold: true, size: 11, color: { argb: 'FF0D1B2A' } }); r++;
-    header(['#', 'BL date', 'Barge', 'Terminal', 'Planned (MT)', 'BL qty (MT)', 'Left after (MT)']);
-    if (!R.lifted.length) { title(r, 'No lifting yet.', { italic: true, color: { argb: 'FF8A9BAC' } }); r++; }
+    ws.columns = [{ width: 6 }, { width: 16 }, { width: 14 }, { width: 24 }, { width: 14 }, { width: 14 }, { width: 16 }].concat(R.anySplit ? [{ width: 44 }] : []);
+    const k = _repXlKit(ws, R.anySplit ? 8 : 7), gc = _repGradeColor(R.grade);
+    k.band('Lifting report — ' + (R.d.supplier || 'Deal') + ' · ' + R.grade, 'Generated ' + R.generated);
+    // the deal (left) and its figures (right), side by side
+    const sumLook = { 'Bought': [_REP.azure, _REP.azureLt], 'Lifted': [_REP.green, _REP.greenLt], 'Left to lift': [gc, R.grade === 'LSMGO' ? _REP.fuelMLt : _REP.fuelVLt], 'Scheduled': [_REP.amber, _REP.amberLt], 'Free to plan': [_REP.purple, _REP.purpleLt] };
+    const top = k.r;
+    R.head.forEach(function(h, i) {
+      const r = top + i, a = ws.getCell('A' + r), c = ws.getCell('C' + r);
+      ws.mergeCells('A' + r + ':B' + r); ws.mergeCells('C' + r + ':D' + r);
+      a.value = h[0]; a.font = { bold: true, color: { argb: _repArgb(_REP.sub) } }; a.fill = k.fill(_REP.zebra); a.border = k.border;
+      c.value = h[1]; c.border = k.border; c.font = h[0] === 'Grade' ? { bold: true, color: { argb: _repArgb(gc) } } : { color: { argb: _repArgb(_REP.ink) } };
+    });
+    R.sums.forEach(function(sm, i) {
+      const r = top + i, look = sumLook[sm[0]], a = ws.getCell('E' + r), c = ws.getCell('G' + r);
+      ws.mergeCells('E' + r + ':F' + r);
+      a.value = sm[0] + ' (MT)'; a.font = { bold: true, color: { argb: _repArgb(look[0]) } }; a.fill = k.fill(look[1]); a.border = k.border;
+      c.value = Math.round(sm[1] * 1000) / 1000; c.numFmt = _xlMt(c.value); c.border = k.border; c.fill = k.fill(look[1]);
+      c.font = { bold: true, color: { argb: _repArgb(sm[1] < 0 ? _REP.red : _REP.ink) } };
+    });
+    k.r = top + Math.max(R.head.length, R.sums.length) + 1;
+    const extra = function(x) { return R.anySplit ? [x.remark || ''] : []; };
+    k.caption('Liftings', _REP.green, _REP.greenLt);
+    k.header(['#', 'BL date', 'Barge', 'Terminal', 'Planned (MT)', 'BL qty (MT)', 'Left after (MT)'].concat(R.anySplit ? ['Remarks'] : []), _REP.green);
+    if (!R.lifted.length) k.empty('No lifting yet.');
     R.lifted.forEach(function(x) {
-      const row = ws.getRow(r++);
-      [x.n, x.blDate, x.barge, x.terminal, x.planned, x.bl, x.left].forEach(function(v, i) {
-        const c = row.getCell(i + 1); c.value = v; c.border = border;
-        if (i >= 4) { c.numFmt = _xlMt(c.value); c.alignment = { horizontal: 'right' }; }
-        if (i === 5 && x.blMark) c.note = 'No BL quantity entered — the planned quantity is used';
-        if (i === 6) c.font = { bold: true };
-      });
+      const row = k.line([x.n, x.blDate, x.barge, x.terminal, x.planned, x.bl, x.left].concat(extra(x)), 4);
+      if (x.blMark) { const c = row.getCell(6); c.numFmt = _xlMt(c.value) + '" *"'; c.font = { color: { argb: _repArgb(_REP.amber) } }; }
+      row.getCell(7).font = { bold: true, color: { argb: _repArgb(x.left < 0 ? _REP.red : _REP.ink) } };
     });
-    if (R.lifted.length) {
-      const row = ws.getRow(r++);
-      row.getCell(4).value = 'Total lifted'; row.getCell(4).font = { bold: true };
-      const t = row.getCell(6); t.value = Math.round(R.lifted.reduce(function(a, x) { return a + x.bl; }, 0) * 1000) / 1000; t.numFmt = _xlMt(t.value); t.font = { bold: true };
-      const lft = row.getCell(7); lft.value = R.lifted[R.lifted.length - 1].left; lft.numFmt = _xlMt(lft.value); lft.font = { bold: true };
-    }
-    r++;
-    title(r, 'Scheduled loadings (not yet completed)', { bold: true, size: 11, color: { argb: 'FF0D1B2A' } }); r++;
-    header(['#', 'Planned start', 'Barge', 'Terminal', 'Planned (MT)', '', '']);
-    if (!R.scheduled.length) { title(r, 'None.', { italic: true, color: { argb: 'FF8A9BAC' } }); r++; }
-    R.scheduled.forEach(function(x, i) {
-      const row = ws.getRow(r++);
-      [i + 1, x.when, x.barge, x.terminal, x.planned].forEach(function(v, j) { const c = row.getCell(j + 1); c.value = v; c.border = border; if (j === 4) { c.numFmt = _xlMt(c.value); c.alignment = { horizontal: 'right' }; } });
-    });
-    if (R.anyStar) { r++; title(r, '* No BL date / BL quantity entered for that lifting — the day it was marked Completed / the planned quantity is used.', { size: 9, color: { argb: 'FFB8790F' } }); }
+    if (R.lifted.length) k.line(['', '', '', 'Total lifted', '', Math.round(R.lifted.reduce(function(a, x) { return a + x.bl; }, 0) * 1000) / 1000, R.lifted[R.lifted.length - 1].left].concat(R.anySplit ? [''] : []), 4, { bold: true, bg: _REP.greenLt });
+    k.gap();
+    k.caption('Scheduled loadings', _REP.amber, _REP.amberLt);
+    k.header(['#', 'Planned start', 'Barge', 'Terminal', 'Planned (MT)', '', ''].concat(R.anySplit ? ['Remarks'] : []), _REP.amber);
+    if (!R.scheduled.length) k.empty('None.');
+    R.scheduled.forEach(function(x, i) { k.line([i + 1, x.when, x.barge, x.terminal, x.planned, '', ''].concat(extra(x)), 4); });
+    if (R.anyStar) k.star();
     const buf = await wb.xlsx.writeBuffer();
     await _flowSaveOrShareBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), R.file + '.xlsx');
   });
@@ -492,66 +681,62 @@ async function dealExportLiftingPdf(id, btn) {
   await _dealExportBusy(btn, async function() {
     const jsPDF = await _loadJsPDF();
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), M = 14;
-    let y = M;
-    const fmt = function(n) { return (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }); };
-    const ink = function(c) { pdf.setTextColor(c[0], c[1], c[2]); };
-    const room = function(h) { if (y + h > H - M) { pdf.addPage(); y = M; return true; } return false; };
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); ink([13, 27, 42]);
-    pdf.text('Lifting report — ' + (R.d.supplier || 'Deal') + ' · ' + R.grade, M, y + 5); y += 9;
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); ink([138, 155, 172]);
-    pdf.text('Generated ' + R.generated, M, y + 3); y += 8;
-    // deal + totals, two columns
-    pdf.setFontSize(9.5);
-    const half = (W - 2 * M) / 2, rowsN = Math.max(R.head.length, R.sums.length);
-    for (let i = 0; i < rowsN; i++) {
-      const h = R.head[i], s = R.sums[i];
-      if (h) { pdf.setFont('helvetica', 'bold'); ink([74, 98, 120]); pdf.text(h[0], M, y + 4); pdf.setFont('helvetica', 'normal'); ink([13, 27, 42]); pdf.text(String(h[1]), M + 28, y + 4, { maxWidth: half - 30 }); }
-      if (s) { pdf.setFont('helvetica', 'bold'); ink([74, 98, 120]); pdf.text(s[0] + ' (MT)', M + half, y + 4); pdf.setFont('helvetica', s[0] === 'Left to lift' ? 'bold' : 'normal'); ink([13, 27, 42]); pdf.text(fmt(s[1]), W - M, y + 4, { align: 'right' }); }
-      y += 5.5;
-    }
-    y += 4;
-    const table = function(caption, cols, rows, emptyText, totals) {
-      room(20);
-      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); ink([13, 27, 42]); pdf.text(caption, M, y + 4); y += 7;
-      const drawHead = function() {
-        pdf.setFillColor(13, 27, 42); pdf.rect(M, y, W - 2 * M, 7, 'F');
-        pdf.setFontSize(8.5); pdf.setFont('helvetica', 'bold'); ink([255, 255, 255]);
-        let x = M; cols.forEach(function(c) { pdf.text(c.t, c.r ? x + c.w - 1.5 : x + 1.5, y + 4.8, { align: c.r ? 'right' : 'left' }); x += c.w; });
-        y += 7;
-      };
-      drawHead();
-      if (!rows.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(9); ink([138, 155, 172]); pdf.text(emptyText, M + 1.5, y + 5); y += 8; return; }
-      rows.forEach(function(row, ri) {
-        if (room(7)) drawHead();
-        if (ri % 2) { pdf.setFillColor(242, 245, 249); pdf.rect(M, y, W - 2 * M, 6.5, 'F'); }
-        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); ink([13, 27, 42]);
-        let x = M;
-        cols.forEach(function(c, ci) { if (c.b) pdf.setFont('helvetica', 'bold'); pdf.text(String(row[ci]), c.r ? x + c.w - 1.5 : x + 1.5, y + 4.5, { align: c.r ? 'right' : 'left', maxWidth: c.w - 3 }); if (c.b) pdf.setFont('helvetica', 'normal'); x += c.w; });
-        y += 6.5;
-      });
-      if (totals) {
-        room(8); pdf.setDrawColor(13, 27, 42); pdf.line(M, y, W - M, y);
-        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); ink([13, 27, 42]);
-        let x = M; cols.forEach(function(c, ci) { if (totals[ci] !== '') pdf.text(String(totals[ci]), c.r ? x + c.w - 1.5 : x + 1.5, y + 4.8, { align: c.r ? 'right' : 'left' }); x += c.w; });
-        y += 8;
-      }
-      y += 4;
-    };
-    const tw = W - 2 * M;
-    table('Liftings (in BL-date order)',
-      [{ t: '#', w: tw * 0.06 }, { t: 'BL date', w: tw * 0.16 }, { t: 'Barge', w: tw * 0.13 }, { t: 'Terminal', w: tw * 0.23 }, { t: 'Planned MT', w: tw * 0.13, r: 1 }, { t: 'BL qty MT', w: tw * 0.14, r: 1 }, { t: 'Left after MT', w: tw * 0.15, r: 1, b: 1 }],
-      R.lifted.map(function(x) { return [x.n, x.blDate, x.barge, x.terminal, fmt(x.planned), fmt(x.bl) + x.blMark, fmt(x.left)]; }),
+    const k = _repPdfKit(pdf), tw = k.tw, fmt = function(n) { return _mtStr(n); };
+    const gc = _repGradeColor(R.grade), glt = R.grade === 'LSMGO' ? _REP.fuelMLt : _REP.fuelVLt, st = R.st;
+    k.band('Lifting report — ' + (R.d.supplier || 'Deal') + ' · ' + R.grade, 'Generated ' + R.generated);
+    k.tiles([
+      { l: 'Bought MT', v: fmt(st.bought), c: _REP.azure, lt: _REP.azureLt },
+      { l: 'Lifted MT', v: fmt(st.lifted), c: _REP.green, lt: _REP.greenLt },
+      { l: 'Left to lift MT', v: fmt(st.remaining), c: st.remaining < 0 ? _REP.red : gc, lt: st.remaining < 0 ? _REP.redLt : glt },
+      { l: 'Scheduled MT', v: fmt(st.committed), c: _REP.amber, lt: _REP.amberLt },
+      { l: 'Free to plan MT', v: fmt(st.available), c: st.available < 0 ? _REP.red : _REP.purple, lt: st.available < 0 ? _REP.redLt : _REP.purpleLt },
+    ]);
+    if (st.bought > 0) k.bar([{ l: 'Lifted', f: Math.max(0, st.lifted) / st.bought, c: _REP.green }, { l: 'Scheduled', f: Math.max(0, st.committed) / st.bought, c: _REP.amber }]);
+    k.details(R.head.map(function(h) { return h[0] === 'Grade' ? [h[0], h[1], gc] : h; }));
+    const rem = R.anySplit ? 0.24 : 0, sc = 1 - rem; // room for Remarks when a loading is split over two deals
+    k.table('Liftings', _REP.green, _REP.greenLt,
+      [{ t: '#', w: tw * 0.06 * sc }, { t: 'BL date', w: tw * 0.16 * sc }, { t: 'Barge', w: tw * 0.13 * sc }, { t: 'Terminal', w: tw * 0.23 * sc }, { t: 'Planned MT', w: tw * 0.13 * sc, r: 1 }, { t: 'BL qty MT', w: tw * 0.14 * sc, r: 1 }, { t: 'Left after MT', w: tw * 0.15 * sc, r: 1, b: 1 }].concat(rem ? [{ t: 'Remarks', w: tw * rem }] : []),
+      R.lifted.map(function(x) { return [x.n, x.blDate, x.barge, x.terminal, fmt(x.planned), fmt(x.bl) + x.blMark, fmt(x.left)].concat(rem ? [x.remark || ''] : []); }),
       'No lifting yet.',
-      R.lifted.length ? ['', '', '', 'Total lifted', '', fmt(R.lifted.reduce(function(a, x) { return a + x.bl; }, 0)), fmt(R.lifted[R.lifted.length - 1].left)] : null);
-    table('Scheduled loadings (not yet completed)',
-      [{ t: '#', w: tw * 0.06 }, { t: 'Planned start', w: tw * 0.24 }, { t: 'Barge', w: tw * 0.15 }, { t: 'Terminal', w: tw * 0.35 }, { t: 'Planned MT', w: tw * 0.2, r: 1 }],
-      R.scheduled.map(function(x, i) { return [i + 1, x.when, x.barge, x.terminal, fmt(x.planned)]; }), 'None.');
-    if (R.anyStar) { room(8); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); ink([184, 121, 15]); pdf.text('* No BL date / BL quantity entered for that lifting — the day it was marked Completed / the planned quantity is used.', M, y + 3, { maxWidth: tw }); }
-    const pages = pdf.internal.getNumberOfPages();
-    for (let i = 1; i <= pages; i++) { pdf.setPage(i); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); ink([138, 155, 172]); pdf.text('FLOW · Loading Deals · page ' + i + ' of ' + pages, W / 2, H - 6, { align: 'center' }); }
+      R.lifted.length ? ['', '', '', 'Total lifted', '', fmt(R.lifted.reduce(function(a, x) { return a + x.bl; }, 0)), fmt(R.lifted[R.lifted.length - 1].left)].concat(rem ? [''] : []) : null);
+    k.table('Scheduled loadings', _REP.amber, _REP.amberLt,
+      [{ t: '#', w: tw * 0.06 * sc }, { t: 'Planned start', w: tw * 0.24 * sc }, { t: 'Barge', w: tw * 0.15 * sc }, { t: 'Terminal', w: tw * 0.35 * sc }, { t: 'Planned MT', w: tw * 0.2 * sc, r: 1 }].concat(rem ? [{ t: 'Remarks', w: tw * rem }] : []),
+      R.scheduled.map(function(x, i) { return [i + 1, x.when, x.barge, x.terminal, fmt(x.planned)].concat(rem ? [x.remark || ''] : []); }), 'None.');
+    if (R.anyStar) k.star();
+    k.footer('FLOW · Lifting report · ' + (R.d.supplier || 'Deal') + (R.d.ref ? ' · ' + R.d.ref : ''));
     await _flowSaveOrShareBlob(pdf.output('blob'), R.file + '.pdf');
   });
+}
+
+/* ── Supplier totals: every open deal of a supplier and grade added up — what is
+   still to lift from that supplier, however many deals it is spread over. ── */
+function _dealSupplierGroups() {
+  const map = {}, r3 = function(x) { return Math.round(x * 1000) / 1000; };
+  _dealsOpen(null).forEach(function(d) {
+    const grade = _dealGrade(d), key = _dealSupplierKey(d) + '|' + grade, st = _dealStats(d);
+    const g = map[key] || (map[key] = { supplier: String(d.supplier || 'Deal').replace(/\s+/g, ' ').trim(), grade: grade, deals: [], months: [], bought: 0, lifted: 0, remaining: 0, committed: 0, available: 0 });
+    g.deals.push(d); const m = _dealMonth(d); if (m && g.months.indexOf(m) < 0) g.months.push(m);
+    g.bought += st.bought; g.lifted += st.lifted; g.remaining += st.remaining; g.committed += st.committed; g.available += st.available;
+  });
+  return Object.values(map).map(function(g) {
+    ['bought', 'lifted', 'remaining', 'committed', 'available'].forEach(function(k) { g[k] = r3(g[k]); });
+    g.months.sort();
+    return g;
+  }).sort(function(a, b) { return a.supplier.localeCompare(b.supplier) || a.grade.localeCompare(b.grade); });
+}
+function _dealSupplierHtml() {
+  const gs = _dealSupplierGroups();
+  if (!gs.length) return '';
+  const n = function(x, cls) { return '<td class="n ' + (cls || '') + '">' + esc(_mtStr(x)) + '</td>'; };
+  return '<div class="card deal-sup" id="deal-sup"><div class="deal-sup-title">Supplier totals <span>all open deals of a supplier added up</span></div>' +
+    '<div class="deal-tbl-wrap"><table class="deal-tbl deal-sup-tbl"><thead><tr><th>Supplier</th><th>Grade</th><th>Deals</th><th>Deal done month</th><th class="n">Bought MT</th><th class="n">Lifted MT</th><th class="n">Left to lift MT</th><th class="n">Scheduled MT</th><th class="n">Free to plan MT</th></tr></thead><tbody>' +
+    gs.map(function(g) {
+      const gc = g.grade === 'LSMGO' ? 'var(--fuel-m)' : 'var(--fuel-v)', gbg = g.grade === 'LSMGO' ? 'var(--fuel-m-lt)' : 'var(--fuel-v-lt)';
+      return '<tr data-sup="' + esc(_dealSupplierKey(g.deals[0]) + '|' + g.grade) + '"><td><b>' + esc(g.supplier) + '</b></td>' +
+        '<td><span class="deal-pill" style="background:' + gbg + ';color:' + gc + '">' + g.grade + '</span></td>' +
+        '<td>' + g.deals.length + '</td><td>' + (g.months.length ? esc(g.months.map(function(m) { return _dealMonthStr(m); }).join(', ')) : '—') + '</td>' +
+        n(g.bought) + n(g.lifted) + n(g.remaining, 'deal-sup-left' + (g.remaining <= 0 ? ' bad' : '')) + n(g.committed, g.committed ? 'warn' : '') + n(g.available, g.available < 0 ? 'bad' : '') + '</tr>';
+    }).join('') + '</tbody></table></div></div>';
 }
 
 function renderDeals() {
@@ -569,7 +754,7 @@ function renderDeals() {
     host.innerHTML = '<div class="deal-empty">No deals yet. Add the bulk quantity you bought — every loading of that grade is then deducted from it, by the quantity on its BL once completed.</div>';
     return;
   }
-  host.innerHTML = (open.length ? open.map(function(d) { return _dealCardHtml(d, operator); }).join('') : '<div class="deal-empty">No open deal — new loadings are not deducted from a bulk purchase.</div>') +
+  host.innerHTML = _dealSupplierHtml() + (open.length ? open.map(function(d) { return _dealCardHtml(d, operator); }).join('') : '<div class="deal-empty">No open deal — new loadings are not deducted from a bulk purchase.</div>') +
     (closed.length ? '<div class="deal-sec">Closed deals</div>' + closed.map(function(d) { return _dealCardHtml(d, operator); }).join('') : '');
   _ldRepRefresh();
 }
@@ -646,7 +831,7 @@ function renderLoadingList() {
         + '<div style="flex:1;min-width:160px">'
           + '<div style="font-size:13px;font-weight:700;color:var(--ink);' + (r.completed ? 'text-decoration:line-through' : '') + '">' + esc(r.terminal || '—') + '</div>'
           + '<div style="font-size:11px;color:var(--sub);margin-top:1px">' + (Number(r.qty) || 0).toLocaleString() + ' MT' + (r.completed && r.blQty != null ? ' planned · <b>BL ' + Number(r.blQty).toLocaleString() + ' MT</b>' + (r.blDate ? ' · BL date ' + esc(_dealDateStr(r.blDate)) : '') : '') + (r.notes ? ' · ' + esc(r.notes) : '') + '</div>'
-          + (r.dealId ? '<div style="font-size:10.5px;color:var(--muted);margin-top:1px">Deal: ' + (_dealById(r.dealId) ? esc(_dealLabel(_dealById(r.dealId))) : 'removed — link it again on the Loading Deals page') + '</div>' : '')
+          + (r.dealId ? '<div class="ld-deal-line" style="font-size:10.5px;color:var(--muted);margin-top:1px">Deal: ' + (_dealById(r.dealId) ? esc(_loadingDealTxt(r)) : 'removed — link it again on the Loading Deals page') + '</div>' : '')
           + (_xferMovedNote(r) ? '<div class="ld-moved" style="font-size:10.5px;color:var(--xfer);margin-top:1px">' + esc(_xferMovedNote(r)) + '</div>' : '')
           + (r.surveyor ? '<div style="font-size:10.5px;color:var(--muted);margin-top:1px;display:flex;align-items:center;gap:4px"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Surveyor: ' + esc(r.surveyor) + '</div>' : '')
         + '</div>'
