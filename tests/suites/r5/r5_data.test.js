@@ -85,14 +85,21 @@ const ok = (name, cond, extra) => { console.log((cond ? 'PASS ' : 'FAIL ') + nam
   });
   ok('report uses actual 0, not nominated', tot.v === 0 && tot.m === 40 && tot.rv === 0, tot);
 
-  // analytics report KPIs include archives
-  await ev(() => {
-    _savedSupplies = [{ id: 'l1', vessel: 'L', supplyDate: '2025-07-03T08:00:00Z', vlsfoAct: 100, mgoAct: 0, supplied: true }];
-    _archives = { 2025: { Jan: { records: [{ id: 'a1', vessel: 'A', supplyDate: '2025-01-03T08:00:00Z', vlsfoAct: 250, mgoAct: 0 }], archivedAt: '2025-02-01T00:00:00Z', month: 0, year: 2025 } } };
+  // analytics report KPIs: the current FY like the Bunker Quantity chart — this year's live +
+  // archived records (and, in 2026, its historical months); the number of deliveries is
+  // blank in a year with historical months and counted otherwise
+  const kexp = await ev(() => {
+    const now = new Date(), y = now.getFullYear(), iso = now.toISOString();
+    _savedSupplies = [{ id: 'l1', vessel: 'L', supplyDate: iso, vlsfoAct: 100, mgoAct: 0, supplied: true },
+      { id: 'old', vessel: 'OLD', supplyDate: '2025-07-03T08:00:00Z', vlsfoAct: 999, mgoAct: 0, supplied: true }]; // another year: not in this FY
+    _archives = { [y]: { [MO[now.getMonth()]]: { records: [{ id: 'a1', vessel: 'A', supplyDate: iso, vlsfoAct: 250, mgoAct: 0 }], archivedAt: iso, month: now.getMonth(), year: y } } };
+    const seed = FY_SEED_BY_YEAR[y];
+    const fo = seed ? Object.keys(seed.months).reduce((a, m) => a + seed.months[m].fo, 0) : 0;
+    return { v: 'kpi-value">' + fmtMT(fo + 350) + ' MT<', ops: 'Deliveries: ' + (seed ? '—' : '2') + '<' };
   });
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), ev(() => downloadAnalyticsReport())]);
   const html = require('fs').readFileSync(await dl.path(), 'utf8');
-  ok('analytics report KPIs include archived records (350 MT, 2 ops)', /350(\.0+)? MT/.test(html) && /Records: 2/.test(html), html.match(/kpi-value">[^<]*/g));
+  ok('analytics report KPIs: this FY, archived records included (+350 MT), other years not; deliveries per the FY rule', html.includes(kexp.v) && html.includes(kexp.ops), { exp: kexp, got: html.match(/kpi-value">[^<]*|Deliveries: [^<]*/g) });
 
   // ── 8. tombstones ──
   const tb = await ev(() => {

@@ -72,8 +72,10 @@ async function editRecord(p, id, fields) {
     check('after closing the window: the Distributed chart counts every port, with the edited MGO (50 + 150)', d && d[0] === 1297.6 && d[1] === 200, d);
     await page.evaluate(() => showPage('reports'));
     await sleep(500);
-    const rep = await page.evaluate(() => ({ kpi: document.getElementById('rep-total-lsmgo') && document.getElementById('rep-total-lsmgo').textContent, trend: _chartInstances['monthly-trend'] && _chartInstances['monthly-trend'].data.datasets[1].data }));
-    check('…and the Reports page too', /200/.test(rep.kpi || '') && rep.trend && rep.trend[0] === 200, rep);
+    // the LSMGO tile is the current FY like the Bunker Quantity chart: the edited 200 MT + the year's historical months (2026 only)
+    const rep = await page.evaluate(() => { const seed = FY_SEED_BY_YEAR[new Date().getFullYear()]; const hist = seed ? Object.keys(seed.months).reduce((a, m) => a + seed.months[m].mgo, 0) : 0;
+      return { kpi: document.getElementById('rep-total-lsmgo') && document.getElementById('rep-total-lsmgo').textContent, exp: fmtMT(hist + 200) + ' MT', trend: _chartInstances['monthly-trend'] && _chartInstances['monthly-trend'].data.datasets[1].data }; });
+    check('…and the Reports page too', rep.kpi === rep.exp && rep.trend && rep.trend[0] === 200, rep);
     check('getMonthlyRows without a port = every port (the Bunker Quantity charts use it)', JSON.stringify(await monthRows(page)) === JSON.stringify([['ALPHA', 498.2, 50, 'LIVE'], ['CHILE PROSPERITY', 799.4, 150, 'LIVE']]), await monthRows(page));
   });
 
