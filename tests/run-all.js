@@ -80,6 +80,7 @@ const SUITES = [
   ['fix-deal-split', 'suites/fix2/deal-split.test.js', 'Loading Deals: a loading split over two deals of one supplier, supplier totals, deal done month, coloured reports without bracketed remarks'],
   ['fix-deals', 'suites/fix2/deals.test.js', 'Loading Deals: bulk purchases drawn down by loadings (BL quantity on completion), linked automatically, synced, closed/removed; What-if Planner gone'],
   ['fix-inventory', 'suites/fix2/inventory.test.js', 'Inventory (Planning): total stock (barge ROB + left on open deals), sold (nominations to supply, range at max, ON HOLD counted), unsold / oversold, a loading counted once, read-only'],
+  ['fix-reports-fy', 'suites/fix2/reports-fy.test.js', 'Reports & Analytics tiles = the Bunker Quantity chart: the current FY from January; number of deliveries and average blank in 2026, counted from January 2027; Download Analytics the same'],
   ['fix-weather', 'suites/fix2/weather.test.js', 'Weather strip in the Dashboard banner: wind (with gusts) / sea / swell at the Fujairah + Khor Fakkan anchorages from Open-Meteo (sea grid point), kept in the browser only, asks again after 30 min or on a click, service down / marine down, nothing before sign-in, trader, real CSP; the large card is gone'],
   ['vessel-ids', 'suites/nominations/ids.test.js', 'IMO + MMSI on nominations: rules, card states, auto-move, look up, legacy move, sync, Needs Attention, warnings, placeholders, import'],
 ];
