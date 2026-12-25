@@ -6,28 +6,22 @@ function refreshReports() {
     try { records = JSON.parse(localStorage.getItem(LS_RECORDS_KEY) || '[]'); } catch(e) { records = []; }
     if (!Array.isArray(records)) records = [];
   }
-  // KPIs: same source and rules as the Monthly Report / analytics charts —
-  // live + archived records via _getAllReportRecords() (deduped), supplied
-  // only, every port (the Monthly Report's FUJ / KFK button filters that report
-  // only), and the ACTUAL qty via _recActQty (an
-  // actual of 0 is real; `act || actual` used to fall through to stale
-  // fields). Unsupplied drafts used to inflate "Completed deliveries".
-  const delivered = (typeof _getAllReportRecords === 'function' ? _getAllReportRecords() : records).filter(r =>
-    r && r.supplied === true);
-  let totalV=0, totalM=0;
-  delivered.forEach(r => {
-    totalV += _recActQty(r, 'v');
-    totalM += _recActQty(r, 'm');
-  });
-  const ops = delivered.length;
-  const avgV = ops ? (totalV/ops) : 0;
-  const avgM = ops ? (totalM/ops) : 0;
-  safeSet('rep-total-vlsfo', fmtMT(totalV)+' MT');
-  safeSet('rep-total-lsmgo', fmtMT(totalM)+' MT');
-  safeSet('rep-ops-count', ops);
-  safeSet('rep-avg-vol', fmtMT(avgV+avgM)+' MT');
-  safeSet('rep-avg-vlsfo', fmtMT(avgV)+' MT');
-  safeSet('rep-avg-mgo',   fmtMT(avgM)+' MT');
+  // KPIs: the current FY, from the same series as the Bunker Quantity chart below (_fyKpis)
+  // — January onward, so both show one number. They used to add up the saved records only,
+  // which left out the historical months the chart carries. The number of deliveries and the
+  // average per delivery stay blank for a year that has historical months (FY26); they count
+  // from January of the first year FLOW tracked in full (2027).
+  const k = _fyKpis();
+  const mt = v => v === null ? '—' : fmtMT(v) + ' MT';
+  safeSet('rep-total-vlsfo', fmtMT(k.totalV)+' MT');
+  safeSet('rep-total-lsmgo', fmtMT(k.totalM)+' MT');
+  safeSet('rep-total-vlsfo-sub', 'MT — ' + k.label + ', January onward');
+  safeSet('rep-total-lsmgo-sub', 'MT — ' + k.label + ', January onward');
+  safeSet('rep-ops-count', k.ops === null ? '—' : k.ops);
+  safeSet('rep-ops-sub', k.ops === null ? 'Counted from January ' + k.countFrom : 'Completed deliveries — ' + k.label);
+  safeSet('rep-avg-vol', k.ops === null ? '—' : fmtMT(k.avgV + k.avgM)+' MT');
+  safeSet('rep-avg-vlsfo', mt(k.avgV));
+  safeSet('rep-avg-mgo',   mt(k.avgM));
 
   // Render records table — connected to _savedSupplies (same as Monthly Report)
   const tbody = document.getElementById('rep-records-body');

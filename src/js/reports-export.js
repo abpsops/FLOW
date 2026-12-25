@@ -20,22 +20,17 @@ async function downloadAnalyticsReport() {
   try {
     await new Promise(r => setTimeout(r, 0));
 
-    // Live + archived completed records (same source as Monthly Report), so
-    // "All time" really is all time and matches the report totals.
-    const recs = _getAllReportRecords().filter(r => r.supplied);
     const now = new Date();
     const dateStr = now.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
 
-    // Totals are actual delivered quantities over every completed record,
-    // live and archived (_getAllReportRecords) — the export previously
-    // counted live records only while labelling the period "All time".
-    let totalV = 0, totalM = 0;
-    recs.forEach(r => {
-      totalV += _recActQty(r, 'v');
-      totalM += _recActQty(r, 'm');
-    });
-    const ops = recs.length;
-    const avgV = ops ? (totalV/ops) : 0;
+    // The same figures as the Reports & Analytics tiles and the Bunker Quantity chart:
+    // the current FY from January (_fyKpis). The number of deliveries and the average are
+    // blank for a year with historical months (FY26) and count from January 2027.
+    const k = _fyKpis();
+    const totalV = k.totalV, totalM = k.totalM;
+    const opsTxt = k.ops === null ? '—' : String(k.ops);
+    const avgTxt = k.avgV === null ? '—' : fmtMT(k.avgV) + ' MT';
+    const opsSub = k.ops === null ? 'Counted from January ' + k.countFrom : 'Completed deliveries — ' + k.label;
 
   // Maps each canvas's DOM id to the key it's actually stored under in
   // _chartInstances (inconsistent historically — most use a short name,
@@ -136,13 +131,13 @@ async function downloadAnalyticsReport() {
   </head><body>
   <div class="header">
     <div><div class="logo">FLOW <span>Analytics</span></div><div style="font-size:11px;color:#555;margin-top:4px">Bunker Planning System</div></div>
-    <div class="meta">Generated: ${now.toLocaleString()}<br>Records: ${ops}<br>Period: All time</div>
+    <div class="meta">Generated: ${now.toLocaleString()}<br>Deliveries: ${opsTxt}<br>Period: ${k.label} — January onward</div>
   </div>
   <div class="kpi-grid">
-    <div class="kpi"><span class="kpi-label">Total VLSFO Delivered</span><span class="kpi-value">${fmtMT(totalV)} MT</span><div class="kpi-sub">All completed records (live + archived)</div></div>
-    <div class="kpi"><span class="kpi-label">Total LSMGO Delivered</span><span class="kpi-value">${fmtMT(totalM)} MT</span><div class="kpi-sub">All completed records (live + archived)</div></div>
-    <div class="kpi"><span class="kpi-label">Supply Operations</span><span class="kpi-value">${ops}</span><div class="kpi-sub">Completed deliveries</div></div>
-    <div class="kpi"><span class="kpi-label">Avg per Delivery</span><span class="kpi-value">${fmtMT(avgV)} MT</span><div class="kpi-sub">VLSFO average</div></div>
+    <div class="kpi"><span class="kpi-label">Total VLSFO Delivered</span><span class="kpi-value">${fmtMT(totalV)} MT</span><div class="kpi-sub">${k.label}, January onward</div></div>
+    <div class="kpi"><span class="kpi-label">Total LSMGO Delivered</span><span class="kpi-value">${fmtMT(totalM)} MT</span><div class="kpi-sub">${k.label}, January onward</div></div>
+    <div class="kpi"><span class="kpi-label">Supply Operations</span><span class="kpi-value">${opsTxt}</span><div class="kpi-sub">${opsSub}</div></div>
+    <div class="kpi"><span class="kpi-label">Avg per Delivery</span><span class="kpi-value">${avgTxt}</span><div class="kpi-sub">VLSFO average</div></div>
   </div>
   <div class="section-title">Performance Charts</div>
   ${chartsHtml || '<p style="color:#888;font-size:12px">No chart data available. Open Analytics page first to generate charts.</p>'}

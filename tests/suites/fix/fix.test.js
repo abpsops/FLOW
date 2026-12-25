@@ -28,9 +28,14 @@ function monthKey(t) { const d = new Date(t); return d.getFullYear() + '-' + Str
       _archives = { 2025: { Jan: { records: [{ id: 'a1', vessel: 'D', supplyDate: '2025-01-05', vlsfoAct: 200, mgoAct: 5 }], archivedAt: '2025-02-01T00:00:00Z', month: 0, year: 2025 } } };
       refreshReports();
       const t = id => document.getElementById(id).textContent;
-      return { v: t('rep-total-vlsfo'), m: t('rep-total-lsmgo'), ops: t('rep-ops-count'), exp: fmtMT(300) + ' MT', expM: fmtMT(15) + ' MT' };
+      // The tiles show the current FY from January, like the Bunker Quantity chart: the
+      // historical months of the year (2026 only) + this year's delivered records. The
+      // number of deliveries is blank in a year with historical months, counted otherwise.
+      const seed = FY_SEED_BY_YEAR[new Date().getFullYear()];
+      const sum = k => seed ? Object.keys(seed.months).reduce((a, m) => a + seed.months[m][k], 0) : 0;
+      return { v: t('rep-total-vlsfo'), m: t('rep-total-lsmgo'), ops: t('rep-ops-count'), exp: fmtMT(sum('fo') + 100) + ' MT', expM: fmtMT(sum('mgo') + 10) + ' MT', expOps: seed ? '—' : '2' };
     });
-    check(r.v === r.exp && r.m === r.expM && r.ops === '3', 'refreshReports: supplied live + archived, actual qty (0 kept), drafts excluded ' + JSON.stringify(r));
+    check(r.v === r.exp && r.m === r.expM && r.ops === r.expOps, 'refreshReports: this year\'s supplied records (+ its historical months), actual qty (0 kept), drafts and other years excluded ' + JSON.stringify(r));
     errs.push(...realErrors(A));
     await A.ctx.close();
   }

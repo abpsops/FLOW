@@ -184,6 +184,26 @@ function getMonthlyQuantitySeries(year) {
   return out;
 }
 
+// The figures of the Reports & Analytics tiles and of the Download Analytics header: the
+// current FY's totals from the SAME series as the Bunker Quantity chart (January onward,
+// the historical months included), so the tiles and the chart always show one number.
+// The number of deliveries is counted only for a year FLOW tracked from January — FY26 has
+// historical months with quantities but no delivery records, so its count (and the average
+// per delivery) stays blank; from 1 Jan 2027 the count is that year's deliveries.
+function _fyKpis(year) {
+  year = year || _currentFY();
+  const series = getMonthlyQuantitySeries(year);
+  const totalV = series.reduce((s, m) => s + m.fo, 0), totalM = series.reduce((s, m) => s + m.mgo, 0);
+  let ops = null;
+  if (!FY_SEED_BY_YEAR[year]) {
+    ops = 0;
+    for (let m = 0; m < 12; m++) ops += (typeof getMonthlyRows === 'function' ? getMonthlyRows(m, year) : []).length;
+  }
+  return { year, label: _fyLabel(year), totalV, totalM, ops,
+    avgV: ops === null ? null : (ops ? totalV / ops : 0), avgM: ops === null ? null : (ops ? totalM / ops : 0),
+    countFrom: ops === null ? year + 1 : year };
+}
+
 // Renders either the Dashboard's line chart or the Analytics bar chart from
 // the exact same series/summary — `type` is 'line' or 'bar'.
 function renderMonthlyQuantityChart(canvasId, type, summaryElId, subtitleElId, overrideSeries, fyLabel, year) {
