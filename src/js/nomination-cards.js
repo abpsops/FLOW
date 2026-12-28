@@ -402,6 +402,31 @@ function _dealDateForNom(nomUid, name) {
   if (!c && name) { const k = _normVesselKey(name); c = cards.find(function(x) { return _normVesselKey((document.getElementById('v' + x.id.replace('vessel-', '') + '-name') || {}).value) === k; }); }
   return c ? _dealDateYmd((document.getElementById('v' + c.id.replace('vessel-', '') + '-dealdate') || {}).value) : '';
 }
+/* When a nomination was added to FLOW. A nomination's id (nomUid) is made once, when its card
+   is first created — "nom_<milliseconds>_<random>" — and never changes, so the time is read
+   from it: nothing extra is stored, and deliveries saved long ago have it too. null when the
+   id is of another form (older data) or the time is not a believable one. */
+function _nomAddedAt(nomUid) {
+  const m = /^nom_(\d{12,14})_/.exec(String(nomUid || ''));
+  if (!m) return null;
+  const t = +m[1];
+  return (t >= Date.UTC(2020, 0, 1) && t <= Date.now() + 864e5) ? new Date(t) : null;
+}
+/* The nomination's details as they stand on its card (by nomUid), as plain text — kept with
+   the supply record when a supply is saved (record.nom), so a delivery can still be looked up
+   by its BDN number after the card has been removed. null when the card is not there. */
+function _nomSnapshot(nomUid) {
+  if (!nomUid) return null;
+  const card = Array.prototype.slice.call(document.querySelectorAll('.vcard[id^="vessel-"]')).find(function(c) { return c.dataset.nomUid === nomUid; });
+  if (!card) return null;
+  const id = card.id.replace('vessel-', '');
+  const val = function(k) { const el = document.getElementById('v' + id + '-' + k); return el ? String(el.value || '').trim() : ''; };
+  const out = {}, put = function(k, v, max) { v = String(v || '').trim(); if (v) out[k] = v.slice(0, max || 120); };
+  put('eta', _cardEtaTxt(id)); put('lc', val('lc')); put('agent', val('agent')); put('spec', val('spec'));
+  put('imo', val('imo'), 20); put('mmsi', val('mmsi'), 20); put('type', val('type'), 10); put('manifold', val('manifold'));
+  put('remarks', val('remarks'), 600); put('dealDate', _dealDateYmd(val('dealdate')), 10);
+  return out;
+}
 function _dealDateTxt(ymd) {
   const s = _dealDateYmd(ymd);
   if (!s) return '';

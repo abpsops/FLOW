@@ -14,12 +14,12 @@
   </div>
   <div style="position:relative;flex:1;max-width:340px;margin:0 16px" id="global-search-wrap">
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-    <input type="text" id="global-search-input" placeholder="Search vessel…" autocomplete="off"
+    <input type="text" id="global-search-input" placeholder="Search vessel or BDN No.…" title="Search a vessel name, IMO / MMSI or a BDN number" autocomplete="off"
       oninput="_globalSearchRun(this.value)"
       onfocus="_globalSearchRun(this.value)"
       onkeydown="if(event.key==='Escape'){this.value='';_globalSearchClose();this.blur();}"
       style="width:100%;box-sizing:border-box;padding:7px 12px 7px 30px;border:1.5px solid var(--border);border-radius:8px;font-size:12.5px;font-family:DM Sans,sans-serif;outline:none;background:var(--surface);color:var(--ink)">
-    <div id="global-search-results" style="display:none;position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--sh-lg);max-height:360px;overflow-y:auto;z-index:9800"></div>
+    <div id="global-search-results" style="display:none;position:absolute;top:calc(100% + 6px);left:0;min-width:100%;width:max-content;max-width:min(560px,94vw);background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--sh-lg);max-height:360px;overflow-y:auto;z-index:9800"></div>
   </div>
   <div class="topbar-spacer"></div>
   <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">

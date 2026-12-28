@@ -1655,6 +1655,36 @@ html[data-skin="harbour"] .vcard[data-sts]:hover,html[data-skin="harbour"] .tli.
   border-radius: 0;
   box-shadow: none;
 }
+
+/* ── BDN details (top-bar search by BDN number) ── */
+.bdn-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.bdn-vessel{font-size:18px;font-weight:700;color:var(--ink);font-family:DM Sans,sans-serif}
+.bdn-tag{font-size:9.5px;font-weight:700;letter-spacing:.06em;background:var(--purple,#5B4FBF);color:#fff;border-radius:5px;padding:2px 6px;vertical-align:middle}
+.bdn-chip{font-size:12px;font-weight:700;border-radius:999px;padding:5px 12px;white-space:nowrap}
+.bdn-chip-v{background:var(--fuel-v-bg,rgba(37,99,235,.1));color:var(--fuel-v)}
+.bdn-chip-m{background:var(--fuel-m-bg,rgba(249,115,22,.1));color:var(--fuel-m)}
+.bdn-sec{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--pg-deliverylog,var(--sub));margin:16px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--border)}
+.bdn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px 14px}
+.bdn-kv{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bdn-kv span{font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.bdn-kv strong{font-size:13px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.bdn-kv.ok strong{color:var(--green)}
+.bdn-kv.warn strong{color:var(--amber)}
+.bdn-none{font-size:12px;color:var(--muted);grid-column:1/-1}
+.bdn-hint{font-size:11px;color:var(--muted);margin-top:8px}
+.bdn-note{font-size:12.5px;color:var(--ink);background:var(--surface2);border-radius:8px;padding:9px 12px;margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bdn-note span{display:block;font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.bdn-note em{color:var(--muted)}
+.bdn-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.bdn-tbl th{font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);text-align:left;padding:5px 8px;border-bottom:1px solid var(--border)}
+.bdn-tbl td{padding:8px;border-bottom:1px solid var(--border2,var(--border));color:var(--ink)}
+.bdn-tbl tr.bdn-hit td{background:var(--surface2)}
+.bdn-tbl tr.bdn-hit td:nth-child(4){font-weight:700}
+.bdn-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+.bdn-dot-v{background:var(--fuel-v)}
+.bdn-dot-m{background:var(--fuel-m)}
+.bdn-tbl td:first-child{white-space:nowrap}
+@media (max-width:520px){.bdn-tbl{font-size:11.5px}.bdn-tbl td,.bdn-tbl th{padding:6px 4px}.bdn-tbl th{letter-spacing:.02em}}
 </style>
 <style id="skin-harbour">
 /* ═══════════════════════════════════════════════════════════════════════
@@ -2936,12 +2966,12 @@ function flowWelcomeGo(pageId) {
   </div>
   <div style="position:relative;flex:1;max-width:340px;margin:0 16px" id="global-search-wrap">
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-    <input type="text" id="global-search-input" placeholder="Search vessel…" autocomplete="off"
+    <input type="text" id="global-search-input" placeholder="Search vessel or BDN No.…" title="Search a vessel name, IMO / MMSI or a BDN number" autocomplete="off"
       oninput="_globalSearchRun(this.value)"
       onfocus="_globalSearchRun(this.value)"
       onkeydown="if(event.key==='Escape'){this.value='';_globalSearchClose();this.blur();}"
       style="width:100%;box-sizing:border-box;padding:7px 12px 7px 30px;border:1.5px solid var(--border);border-radius:8px;font-size:12.5px;font-family:DM Sans,sans-serif;outline:none;background:var(--surface);color:var(--ink)">
-    <div id="global-search-results" style="display:none;position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--sh-lg);max-height:360px;overflow-y:auto;z-index:9800"></div>
+    <div id="global-search-results" style="display:none;position:absolute;top:calc(100% + 6px);left:0;min-width:100%;width:max-content;max-width:min(560px,94vw);background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--sh-lg);max-height:360px;overflow-y:auto;z-index:9800"></div>
   </div>
   <div class="topbar-spacer"></div>
   <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -5210,11 +5240,12 @@ function toggleSkin() {
 }
 document.addEventListener('DOMContentLoaded', _syncSkinUI);
 
-/* ── GLOBAL VESSEL SEARCH ──────────────────────────────────────────
+/* ── GLOBAL SEARCH (vessel name / BDN No.) ─────────────────────────
    Searches across the three places a vessel name lives — live
    Nomination cards (DOM inputs), the generated Schedule (_lastSched),
    and Saved Records (_savedSupplies) — and lets the operator jump
-   straight to it instead of hunting through pages/sidebar tabs by hand. */
+   straight to it instead of hunting through pages/sidebar tabs by hand.
+   It also finds a delivery by its BDN number (see BDN SEARCH below). */
 function _globalSearchClose() {
   const box = document.getElementById('global-search-results');
   if (box) { box.style.display = 'none'; box.innerHTML = ''; }
@@ -5260,13 +5291,20 @@ function _globalSearchRun(qRaw) {
     }
   });
 
+  // 4) BDN numbers — saved and archived deliveries. A query with a digit in it is most
+  // likely a BDN number, so those hits come first; clicking one opens the BDN details.
+  const bdnHits = _bdnSearch(qRaw).slice(0, 12).map(function(h) {
+    return { type: 'BDN', label: h.bdn + ' — ' + (h.rec.vessel || '—'), sub: (h.g === 'v' ? 'VLSFO' : 'LSMGO') + ' · ' + _bdnSupplyDay(h.rec), action: function() { openBdnDetails(h.rec, h.g); } };
+  });
+  if (/\d/.test(q)) Array.prototype.unshift.apply(results, bdnHits); else Array.prototype.push.apply(results, bdnHits);
+
   if (!results.length) {
-    box.innerHTML = '<div style="padding:14px 16px;font-size:12.5px;color:var(--muted)">No vessels matching "' + esc(qRaw) + '"</div>';
+    box.innerHTML = '<div style="padding:14px 16px;font-size:12.5px;color:var(--muted)">No vessel or BDN No. matching "' + esc(qRaw) + '"</div>';
     box.style.display = 'block';
     return;
   }
 
-  const badgeColor = { Nomination: 'var(--azure)', Schedule: 'var(--teal)', Record: 'var(--amber)' };
+  const badgeColor = { Nomination: 'var(--azure)', Schedule: 'var(--teal)', Record: 'var(--amber)', BDN: 'var(--purple, #5B4FBF)' };
   box.innerHTML = results.slice(0, 25).map(function(r, i) {
     return '<div class="gs-result" data-idx="' + i + '" style="display:flex;align-items:center;gap:10px;padding:9px 14px;cursor:pointer;font-size:12.5px;border-bottom:1px solid rgba(13,27,42,.05)" onmouseover="this.style.background=\'var(--surface)\'" onmouseout="this.style.background=\'\'">' +
       '<span style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:' + (badgeColor[r.type] || 'var(--muted)') + ';border-radius:5px;padding:2px 7px;flex-shrink:0">' + esc(r.type) + '</span>' +
@@ -5285,6 +5323,235 @@ function _globalSearchRun(qRaw) {
     });
   });
 }
+
+/* ── BDN SEARCH ────────────────────────────────────────────────────
+   Typing a BDN number in the top-bar search finds the delivery it belongs to — among the
+   saved supply records and the archived ones — and opens a panel with everything known
+   about it: vessel, when the nomination was added, the nomination's details, nominated and
+   actual quantities, BDN numbers and dates of both grades, and the remarks.
+   Numbers are compared without spaces, dashes, slashes or letter case ("abp-1024/26" finds
+   "ABP 1024 / 26"); two characters are enough to start. */
+function _bdnNorm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function _bdnSupplyDay(r) {
+  const d = r && r.supplyDate ? _parseDateLocal(r.supplyDate) : null;
+  if (d && !isNaN(d.getTime()) && !r._noRealDate) return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return (r && r.dateStr) ? String(r.dateStr).replace(/\s+\d{1,2}:\d{2}.*$/, '') : '—';
+}
+// [{ rec, g: 'v' | 'm', bdn, exact }] — exact matches first, then the most recent delivery.
+function _bdnSearch(qRaw) {
+  const q = _bdnNorm(qRaw);
+  if (q.length < 2) return [];
+  const recs = typeof _getAllReportRecords === 'function' ? _getAllReportRecords() : (typeof _savedSupplies !== 'undefined' ? _savedSupplies : []);
+  const hits = [];
+  recs.forEach(function(r) {
+    if (!r) return;
+    [['v', r.bdnV], ['m', r.bdnM]].forEach(function(x) {
+      const n = _bdnNorm(x[1]);
+      if (n && n.indexOf(q) !== -1) hits.push({ rec: r, g: x[0], bdn: String(x[1]).trim(), exact: n === q });
+    });
+  });
+  const t = function(r) { const d = r.supplyDate ? _parseDateLocal(r.supplyDate) : null; return d && !isNaN(d.getTime()) ? d.getTime() : 0; };
+  return hits.sort(function(a, b) { return (b.exact - a.exact) || (t(b.rec) - t(a.rec)); });
+}
+// The delivery's laycan status and dispute, from the Delivery Log.
+function _bdnLogStatus(r) {
+  const out = { laycan: '', dispute: false, disputeNote: '' };
+  const same = function(e) { return e && ((r.checklistUid && e.checklistUid === r.checklistUid) || (r.id && e.id === r.id)); };
+  Object.keys(typeof _deliveryLog !== 'undefined' && _deliveryLog ? _deliveryLog : {}).forEach(function(k) {
+    const m = _deliveryLog[k]; if (!m) return;
+    if (_dlLive(m.delayed).some(same)) out.laycan = 'After laycan';
+    else if (!out.laycan && _dlLive(m.timely).some(same)) out.laycan = _dlLive(m.timely).find(same).isEarly ? 'Before laycan' : 'Within laycan';
+    const d = _dlLive(m.disputes).find(function(e) { return same(e) && _dlIsDispute(e); });
+    if (d) { out.dispute = true; out.disputeNote = String(d.remarks || '').trim(); }
+  });
+  return out;
+}
+/* Everything the BDN panel shows for one delivery record, as plain values.
+   Nomination details come from what was kept with the record when the supply was saved
+   (record.nom); a delivery saved before that was kept takes them from its nomination card
+   while the card is still in FLOW (nomFrom says which: 'record' | 'card' | ''). */
+function _bdnDetails(r, g) {
+  const cl = (typeof _checklistRecords !== 'undefined' && r.checklistUid && _checklistRecords[r.checklistUid]) || null;
+  const kept = _isPlainObj(r.nom) && Object.keys(r.nom).length ? r.nom : null;
+  const card = kept ? null : (typeof _nomSnapshot === 'function' ? _nomSnapshot(r.nomUid) : null);
+  const nom = kept || card || {};
+  const added = typeof _nomAddedAt === 'function' ? _nomAddedAt(r.nomUid) : null;
+  const nomTxt = function(G, raw) {
+    if (raw === null || raw === undefined || raw === '') return '';
+    const range = cl ? _nomRange(cl, G) : null;
+    return (range ? _fmtQtyRange(range.min, range.max) : fmtMT(raw)) + ' MT';
+  };
+  const grade = function(key, G, name, nomRaw, bdn, bdnDate) {
+    const act = _recActQty(r, key), no = String(bdn || '').trim(), nomQty = nomTxt(G, nomRaw);
+    if (!nomQty && !(act > 0) && !no) return null; // this grade was not part of the delivery
+    return { key: key, name: name, nominated: nomQty || '—', actual: r.supplied === false ? '—' : fmtMT(act) + ' MT', bdn: no || '—', bdnDate: _bdnYmd(bdnDate) ? _dealDateStr(_bdnYmd(bdnDate)) : '—', match: key === g };
+  };
+  const log = _bdnLogStatus(r);
+  const area = String(r.area || '').trim() || (r.areaCode ? ((AREA_OPTIONS.find(function(o) { return o.value === r.areaCode; }) || {}).label || r.areaCode) : '');
+  return {
+    bdn: String((g === 'm' ? r.bdnM : r.bdnV) || '').trim(), gradeName: g === 'm' ? 'LSMGO' : 'VLSFO',
+    vessel: r.vessel || r.name || '—', sts: !!(typeof _stsOf === 'function' ? _stsOf(_stsLookup(), r) : r.sts),
+    nomAdded: added ? fmt24(added).replace(/\s{2,}/, ', ') : '', nomFrom: kept ? 'record' : (card ? 'card' : ''),
+    eta: nom.eta || '', laycan: nom.lc || '', port: area, agent: nom.agent || r.agent || '', spec: nom.spec || r.spec || '',
+    imo: nom.imo || '', mmsi: nom.mmsi || '', dealDate: nom.dealDate ? _dealDateStr(nom.dealDate) : '', nomRemarks: nom.remarks || '',
+    grades: [grade('v', 'V', 'VLSFO', r.vlsfoNom, r.bdnV, r.bdnDateV), grade('m', 'M', 'LSMGO', r.mgoNom, r.bdnM, r.bdnDateM)].filter(Boolean),
+    supplied: _bdnSupplyDay(r) + (r.supplied === false ? ' (not completed)' : ''), barge: _resolveRecordBargeName(r),
+    laycanStatus: log.laycan, dispute: log.dispute, remarks: String(r.notes || '').trim() || log.disputeNote,
+    archived: !!r._fromArchive,
+  };
+}
+let _bdnCur = null; // the delivery the panel shows: { rec, g } — Print / Download PDF read it afresh
+function openBdnDetails(rec, g) {
+  const modal = document.getElementById('bdn-modal'), body = document.getElementById('bdn-body');
+  if (!modal || !body || !rec) return;
+  _bdnCur = { rec: rec, g: g === 'm' ? 'm' : 'v' };
+  const d = _bdnDetails(rec, g === 'm' ? 'm' : 'v');
+  document.getElementById('bdn-title').textContent = 'BDN No. ' + (d.bdn || '—');
+  document.getElementById('bdn-sub').textContent = d.gradeName + ' · ' + d.vessel + (d.archived ? ' · archived record' : '');
+  const kv = function(label, value, cls) { return value ? '<div class="bdn-kv' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>' : ''; };
+  const nomRows = kv('Added to FLOW', d.nomAdded) + kv('ETA', d.eta) + kv('Laycan', d.laycan) + kv('Port', d.port) + kv('Agent', d.agent) + kv('Spec', d.spec) +
+    kv('IMO', d.imo) + kv('MMSI', d.imo ? '' : d.mmsi) + kv('Deal done date', d.dealDate);
+  body.innerHTML =
+    '<div class="bdn-head"><div class="bdn-vessel">' + esc(d.vessel) + (d.sts ? ' <span class="bdn-tag">STS</span>' : '') + '</div>' +
+      '<div class="bdn-chip bdn-chip-' + (g === 'm' ? 'm' : 'v') + '">' + esc(d.gradeName) + ' BDN ' + esc(d.bdn || '—') + '</div></div>' +
+    '<div class="bdn-sec">Nomination</div>' +
+    '<div class="bdn-grid" id="bdn-nom">' + (nomRows || '<div class="bdn-none">No nomination details are kept for this delivery.</div>') + '</div>' +
+    (d.nomRemarks ? '<div class="bdn-note" id="bdn-nom-remarks"><span>Nomination remarks</span>' + esc(d.nomRemarks) + '</div>' : '') +
+    (!d.nomFrom && nomRows ? '<div class="bdn-hint">ETA, laycan and agent are kept with deliveries saved from now on; this one was saved earlier and its nomination card is no longer in FLOW.</div>' : '') +
+    '<div class="bdn-sec">Quantities and BDN</div>' +
+    '<table class="bdn-tbl" id="bdn-qty"><thead><tr><th>Grade</th><th>Nominated</th><th>Actual</th><th>BDN No.</th><th>BDN date</th></tr></thead><tbody>' +
+      d.grades.map(function(x) { return '<tr class="' + (x.match ? 'bdn-hit' : '') + '"><td><span class="bdn-dot bdn-dot-' + x.key + '"></span>' + esc(x.name) + '</td><td>' + esc(x.nominated) + '</td><td><strong>' + esc(x.actual) + '</strong></td><td>' + esc(x.bdn) + '</td><td>' + esc(x.bdnDate) + '</td></tr>'; }).join('') +
+    '</tbody></table>' +
+    '<div class="bdn-sec">Delivery</div>' +
+    '<div class="bdn-grid" id="bdn-del">' + kv('Supplied', d.supplied) + kv('Barge', d.barge) + kv('Laycan status', d.laycanStatus, d.laycanStatus === 'Within laycan' ? 'ok' : 'warn') + kv('Dispute', d.dispute ? 'Yes' : '', 'warn') + '</div>' +
+    '<div class="bdn-sec">Remarks</div>' +
+    '<div class="bdn-note" id="bdn-remarks">' + (d.remarks ? esc(d.remarks) : '<em>No remarks.</em>') + '</div>';
+  const go = document.getElementById('bdn-go-btn');
+  if (go) { go.textContent = d.archived ? 'Open Archives' : 'Open Saved Records'; go.onclick = function() { closeBdnDetails(); showPage(d.archived ? 'archives' : 'records'); }; }
+  modal.style.display = 'flex';
+  const cb = document.getElementById('bdn-close-btn'); if (cb) cb.focus();
+}
+function closeBdnDetails() { const m = document.getElementById('bdn-modal'); if (m) m.style.display = 'none'; _bdnCur = null; }
+
+/* The BDN details on paper — Print (the printer dialog) and Download PDF carry the same
+   sections as the panel: nomination, quantities and BDN, delivery, remarks. */
+function _bdnSheet() {
+  if (!_bdnCur) return null;
+  const d = _bdnDetails(_bdnCur.rec, _bdnCur.g), now = new Date();
+  const nomination = [['Added to FLOW', d.nomAdded], ['ETA', d.eta], ['Laycan', d.laycan], ['Port', d.port], ['Agent', d.agent], ['Spec', d.spec],
+    ['IMO', d.imo], ['MMSI', d.imo ? '' : d.mmsi], ['Deal done date', d.dealDate]].filter(function(x) { return x[1]; });
+  const delivery = [['Supplied', d.supplied], ['Barge', d.barge], ['Laycan status', d.laycanStatus], ['Dispute', d.dispute ? 'Yes' : '']].filter(function(x) { return x[1]; });
+  return { d: d, nomination: nomination, delivery: delivery, generated: fmt24(now).replace(/\s{2,}/, ' '),
+    file: 'BDN_' + (String(d.bdn || 'details').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'details') + '_' + (String(d.vessel).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'vessel') };
+}
+const _BDN_PRINT_CSS = '#print-only-container .bdnp{font-family:"DM Sans",Arial,sans-serif;color:#0F1E30;font-size:10.5pt}' +
+  '#print-only-container .bdnp-band{background:#0B2545;color:#fff;padding:12pt 14pt;border-bottom:3pt solid #0E7A9B;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+  '#print-only-container .bdnp-band h1{font-size:17pt;margin:0 0 3pt;font-weight:700}#print-only-container .bdnp-band p{margin:0;font-size:9pt;opacity:.85}' +
+  '#print-only-container .bdnp h2{font-size:8.5pt;letter-spacing:.1em;text-transform:uppercase;color:#435872;border-bottom:1pt solid #D8E0E8;padding-bottom:3pt;margin:14pt 0 6pt}' +
+  '#print-only-container .bdnp table{width:100%;border-collapse:collapse}' +
+  '#print-only-container .bdnp-kv td{padding:3.5pt 6pt 3.5pt 0;vertical-align:top;width:32%}#print-only-container .bdnp-kv td.l{width:18%;color:#47617D;font-weight:700;font-size:9pt}' +
+  '#print-only-container .bdnp-q th{background:#0E7A9B;color:#fff;text-align:left;padding:5pt 6pt;font-size:9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+  '#print-only-container .bdnp-q td{padding:6pt;border-bottom:1pt solid #D8E0E8}#print-only-container .bdnp-q tr.hit td{background:#F5F8FC;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+  '#print-only-container .bdnp-note{background:#F5F8FC;padding:7pt 9pt;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+  '#print-only-container .bdnp-foot{margin-top:16pt;border-top:1pt solid #D8E0E8;padding-top:5pt;font-size:8pt;color:#7891A8}';
+function _bdnPrintHTML(S) {
+  const d = S.d;
+  const kv = function(list) { // two label / value pairs per line
+    let h = '<table class="bdnp-kv">';
+    for (let i = 0; i < list.length; i += 2) h += '<tr><td class="l">' + esc(list[i][0]) + '</td><td>' + esc(list[i][1]) + '</td>' + (list[i + 1] ? '<td class="l">' + esc(list[i + 1][0]) + '</td><td>' + esc(list[i + 1][1]) + '</td>' : '<td class="l"></td><td></td>') + '</tr>';
+    return h + '</table>';
+  };
+  return '<div class="bdnp"><div class="bdnp-band"><h1>BDN No. ' + esc(d.bdn || '—') + ' — ' + esc(d.vessel) + (d.sts ? ' (STS)' : '') + '</h1><p>' + esc(d.gradeName) + (d.archived ? ' · archived record' : '') + ' · Generated ' + esc(S.generated) + '</p></div>' +
+    '<h2>Nomination</h2>' + (S.nomination.length ? kv(S.nomination) : '<p>No nomination details are kept for this delivery.</p>') +
+    (d.nomRemarks ? '<h2>Nomination remarks</h2><div class="bdnp-note">' + esc(d.nomRemarks) + '</div>' : '') +
+    '<h2>Quantities and BDN</h2><table class="bdnp-q"><thead><tr><th>Grade</th><th>Nominated</th><th>Actual</th><th>BDN No.</th><th>BDN date</th></tr></thead><tbody>' +
+      d.grades.map(function(x) { return '<tr class="' + (x.match ? 'hit' : '') + '"><td>' + esc(x.name) + '</td><td>' + esc(x.nominated) + '</td><td>' + esc(x.actual) + '</td><td>' + esc(x.bdn) + '</td><td>' + esc(x.bdnDate) + '</td></tr>'; }).join('') + '</tbody></table>' +
+    '<h2>Delivery</h2>' + kv(S.delivery) +
+    '<h2>Remarks</h2><div class="bdnp-note">' + (d.remarks ? esc(d.remarks) : 'No remarks.') + '</div>' +
+    '<div class="bdnp-foot">FLOW · BDN ' + esc(d.bdn || '—') + ' · ' + esc(d.vessel) + '</div></div>';
+}
+// Print: the sheet alone, on A4 portrait, then the printer dialog (as the Bunker Checklist prints).
+function bdnPrint() {
+  const S = _bdnSheet(), c = document.getElementById('print-only-container');
+  if (!S || !c) return;
+  c.innerHTML = '<style>' + _BDN_PRINT_CSS + '</style>' + _bdnPrintHTML(S);
+  let pg = document.getElementById('bdn-print-page');
+  if (!pg) { pg = document.createElement('style'); pg.id = 'bdn-print-page'; document.head.appendChild(pg); }
+  pg.textContent = '@media print{@page{size:A4 portrait;margin:12mm}html,body,#print-only-container{background:#fff!important}}'; // white paper, whatever the theme
+  c.style.display = 'block';
+  const done = function() { c.style.display = 'none'; c.innerHTML = ''; pg.textContent = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(function() { try { window.print(); } catch (e) {} setTimeout(function() { if (c.style.display !== 'none' && !window.matchMedia('print').matches) done(); }, 1500); }, 80);
+}
+// Download PDF: A4 portrait in the look of the other reports (title band, tiles, coloured table).
+async function bdnDownloadPdf(btn) {
+  const S = _bdnSheet();
+  if (!S) return;
+  const label = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = 'Preparing…'; }
+  try {
+    const d = S.d, jsPDF = await _loadJsPDF();
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const k = _repPdfKit(pdf), M = k.M, tw = k.tw;
+    const caption = function(text, c) {
+      k.room(16); k.fill(c); pdf.rect(M, k.y + 0.6, 1.6, 4.6, 'F');
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); k.ink(_REP.navy); pdf.text(text, M + 4, k.y + 4.4); k.y += 7.5;
+    };
+    // label / value pairs, two to a line on a light panel; a long value wraps and the line grows with it
+    const pairs = function(list) {
+      const half = tw / 2, vw = half - 40;
+      for (let i = 0; i < list.length; i += 2) {
+        const row = [list[i], list[i + 1]].filter(Boolean);
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5);
+        const lines = row.map(function(p) { return pdf.splitTextToSize(String(p[1]), vw); });
+        const h = 6 + (Math.max.apply(null, lines.map(function(l) { return l.length; })) - 1) * 4.2;
+        k.room(h); k.fill(_REP.zebra); pdf.rect(M, k.y, tw, h, 'F');
+        row.forEach(function(p, j) {
+          const x = M + 4 + j * half;
+          pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); k.ink(_REP.sub); pdf.text(String(p[0]), x, k.y + 4.2);
+          pdf.setFont('helvetica', p[2] ? 'bold' : 'normal'); pdf.setFontSize(9.5); k.ink(p[2] || _REP.ink); pdf.text(lines[j], x + 33, k.y + 4.2, { lineHeightFactor: 1.2 });
+        });
+        k.y += h;
+      }
+      k.y += 5;
+    };
+    const note = function(text, italic) {
+      pdf.setFont('helvetica', italic ? 'italic' : 'normal'); pdf.setFontSize(9.5);
+      pdf.splitTextToSize(String(text), tw - 8).forEach(function(line, i, all) {
+        k.room(5.2); k.fill(_REP.zebra); pdf.rect(M, k.y, tw, 5.2 + (i === all.length - 1 ? 1.5 : 0), 'F');
+        pdf.setFont('helvetica', italic ? 'italic' : 'normal'); pdf.setFontSize(9.5); k.ink(italic ? _REP.muted : _REP.ink); pdf.text(line, M + 4, k.y + 4.2); k.y += 5.2;
+      });
+      k.y += 6.5;
+    };
+    k.band('BDN No. ' + (d.bdn || '—') + ' — ' + d.vessel + (d.sts ? ' (STS)' : ''), d.gradeName + (d.archived ? ' · archived record' : '') + ' · Generated ' + S.generated);
+    const tiles = [];
+    d.grades.forEach(function(x) {
+      const c = x.key === 'm' ? _REP.fuelM : _REP.fuelV, lt = x.key === 'm' ? _REP.fuelMLt : _REP.fuelVLt;
+      tiles.push({ l: x.name + ' nominated', v: x.nominated, c: c, lt: lt }, { l: x.name + ' actual', v: x.actual, c: _REP.green, lt: _REP.greenLt });
+    });
+    if (tiles.length) k.tiles(tiles);
+    caption('Nomination', _REP.azure);
+    if (S.nomination.length) pairs(S.nomination); else note('No nomination details are kept for this delivery.', true);
+    if (d.nomRemarks) { caption('Nomination remarks', _REP.azure); note(d.nomRemarks); }
+    k.table('Quantities and BDN', _REP.purple, _REP.purpleLt,
+      [{ t: 'Grade', w: tw * 0.16, g: 1 }, { t: 'Nominated', w: tw * 0.2 }, { t: 'Actual', w: tw * 0.2, b: 1 }, { t: 'BDN No.', w: tw * 0.26 }, { t: 'BDN date', w: tw * 0.18 }],
+      d.grades.map(function(x) { return [x.name, x.nominated, x.actual, x.bdn, x.bdnDate]; }), 'No quantities.');
+    caption('Delivery', _REP.green);
+    pairs(S.delivery.map(function(p) { return p[0] === 'Dispute' || (p[0] === 'Laycan status' && p[1] !== 'Within laycan') ? [p[0], p[1], _REP.amber] : (p[0] === 'Laycan status' ? [p[0], p[1], _REP.green] : p); }));
+    caption('Remarks', _REP.amber);
+    note(d.remarks || 'No remarks.', !d.remarks);
+    k.footer('FLOW · BDN ' + (d.bdn || '—') + ' · ' + d.vessel);
+    await _flowSaveOrShareBlob(pdf.output('blob'), S.file + '.pdf');
+  } catch (err) {
+    alert('Could not create the PDF: ' + ((err && err.message) || err));
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = label; }
+  }
+}
+document.addEventListener('keydown', function(e) {
+  const m = document.getElementById('bdn-modal');
+  if (e.key === 'Escape' && m && m.style.display === 'flex') closeBdnDetails();
+});
 
 function _globalSearchHighlight(el) {
   if (!el) return;
@@ -15710,6 +15977,31 @@ function _dealDateForNom(nomUid, name) {
   if (!c && name) { const k = _normVesselKey(name); c = cards.find(function(x) { return _normVesselKey((document.getElementById('v' + x.id.replace('vessel-', '') + '-name') || {}).value) === k; }); }
   return c ? _dealDateYmd((document.getElementById('v' + c.id.replace('vessel-', '') + '-dealdate') || {}).value) : '';
 }
+/* When a nomination was added to FLOW. A nomination's id (nomUid) is made once, when its card
+   is first created — "nom_<milliseconds>_<random>" — and never changes, so the time is read
+   from it: nothing extra is stored, and deliveries saved long ago have it too. null when the
+   id is of another form (older data) or the time is not a believable one. */
+function _nomAddedAt(nomUid) {
+  const m = /^nom_(\d{12,14})_/.exec(String(nomUid || ''));
+  if (!m) return null;
+  const t = +m[1];
+  return (t >= Date.UTC(2020, 0, 1) && t <= Date.now() + 864e5) ? new Date(t) : null;
+}
+/* The nomination's details as they stand on its card (by nomUid), as plain text — kept with
+   the supply record when a supply is saved (record.nom), so a delivery can still be looked up
+   by its BDN number after the card has been removed. null when the card is not there. */
+function _nomSnapshot(nomUid) {
+  if (!nomUid) return null;
+  const card = Array.prototype.slice.call(document.querySelectorAll('.vcard[id^="vessel-"]')).find(function(c) { return c.dataset.nomUid === nomUid; });
+  if (!card) return null;
+  const id = card.id.replace('vessel-', '');
+  const val = function(k) { const el = document.getElementById('v' + id + '-' + k); return el ? String(el.value || '').trim() : ''; };
+  const out = {}, put = function(k, v, max) { v = String(v || '').trim(); if (v) out[k] = v.slice(0, max || 120); };
+  put('eta', _cardEtaTxt(id)); put('lc', val('lc')); put('agent', val('agent')); put('spec', val('spec'));
+  put('imo', val('imo'), 20); put('mmsi', val('mmsi'), 20); put('type', val('type'), 10); put('manifold', val('manifold'));
+  put('remarks', val('remarks'), 600); put('dealDate', _dealDateYmd(val('dealdate')), 10);
+  return out;
+}
 function _dealDateTxt(ymd) {
   const s = _dealDateYmd(ymd);
   if (!s) return '';
@@ -23175,6 +23467,11 @@ async function saveChecklistRecord(uid) {
     notes:    rec.notes || '',
     supplied: true,
   };
+  // The nomination's details as they are now (ETA, laycan, agent, spec, remarks…) stay with the
+  // record, so the delivery can be looked up by its BDN number after the card is removed.
+  const _nomSnap = typeof _nomSnapshot === 'function' ? _nomSnapshot(rec.nomUid) : null;
+  if (_nomSnap && Object.keys(_nomSnap).length) supplyRec.nom = _nomSnap;
+  else { const _prevNom = _savedSupplies.find(r => r.checklistUid === uid && _isPlainObj(r.nom)); if (_prevNom) supplyRec.nom = _deepClone(_prevNom.nom); } // card gone: keep what an earlier save kept
   if (_stsOf(_stsLookup(), rec)) supplyRec.sts = true;   // ship-to-ship supply (the nomination's card says; the record's own stamp if the card is gone)
 
   // Replace existing saved record for this exact checklist entry (stable uid),
@@ -27939,6 +28236,26 @@ async function init() {
     <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;padding-top:12px;border-top:1px solid var(--border2)">
       <button onclick="closeROBEditor()" style="padding:10px 20px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;font-family:DM Sans,sans-serif;color:var(--pg-deliverylog)">Cancel</button>
       <button onclick="saveROBEdit()" style="padding:10px 28px;background:linear-gradient(135deg,var(--ink-solid),var(--fuel-v));color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:DM Sans,sans-serif;box-shadow:0 4px 14px rgba(26,111,212,.3)"> Save ROB Override</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ BDN DETAILS (opened from the top-bar search by a BDN number) ═══ -->
+<div id="bdn-modal" style="display:none;position:fixed;inset:0;background:var(--overlay);backdrop-filter:blur(4px);z-index:9650;align-items:center;justify-content:center" onclick="if(event.target===this)closeBdnDetails()">
+  <div role="dialog" aria-modal="true" aria-labelledby="bdn-title" style="background:var(--surface);border-radius:16px;width:min(640px,96vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.28);overflow:hidden">
+    <div style="background:linear-gradient(135deg,var(--ink-solid),var(--pg-deliverylog));color:#fff;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div style="min-width:0">
+        <div style="font-size:15px;font-weight:700;font-family:DM Sans,sans-serif" id="bdn-title">BDN No.</div>
+        <div style="font-size:11px;opacity:.7;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="bdn-sub"></div>
+      </div>
+      <button onclick="closeBdnDetails()" aria-label="Close" id="bdn-close-btn" style="background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);color:#fff;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;flex-shrink:0">×</button>
+    </div>
+    <div id="bdn-body" style="padding:18px 20px;overflow-y:auto"></div>
+    <div style="padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-secondary btn-sm" id="bdn-print-btn" onclick="bdnPrint()" title="Print these BDN details">Print</button>
+      <button class="btn btn-secondary btn-sm" id="bdn-pdf-btn" onclick="bdnDownloadPdf(this)" title="Download these BDN details as a PDF">Download PDF</button>
+      <button class="btn btn-secondary btn-sm" id="bdn-go-btn">Open Saved Records</button>
+      <button class="btn btn-primary btn-sm" onclick="closeBdnDetails()">Close</button>
     </div>
   </div>
 </div>

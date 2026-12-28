@@ -194,6 +194,26 @@
   </div>
 </div>
 
+<!-- ═══ BDN DETAILS (opened from the top-bar search by a BDN number) ═══ -->
+<div id="bdn-modal" style="display:none;position:fixed;inset:0;background:var(--overlay);backdrop-filter:blur(4px);z-index:9650;align-items:center;justify-content:center" onclick="if(event.target===this)closeBdnDetails()">
+  <div role="dialog" aria-modal="true" aria-labelledby="bdn-title" style="background:var(--surface);border-radius:16px;width:min(640px,96vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.28);overflow:hidden">
+    <div style="background:linear-gradient(135deg,var(--ink-solid),var(--pg-deliverylog));color:#fff;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div style="min-width:0">
+        <div style="font-size:15px;font-weight:700;font-family:DM Sans,sans-serif" id="bdn-title">BDN No.</div>
+        <div style="font-size:11px;opacity:.7;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="bdn-sub"></div>
+      </div>
+      <button onclick="closeBdnDetails()" aria-label="Close" id="bdn-close-btn" style="background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);color:#fff;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;flex-shrink:0">×</button>
+    </div>
+    <div id="bdn-body" style="padding:18px 20px;overflow-y:auto"></div>
+    <div style="padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-secondary btn-sm" id="bdn-print-btn" onclick="bdnPrint()" title="Print these BDN details">Print</button>
+      <button class="btn btn-secondary btn-sm" id="bdn-pdf-btn" onclick="bdnDownloadPdf(this)" title="Download these BDN details as a PDF">Download PDF</button>
+      <button class="btn btn-secondary btn-sm" id="bdn-go-btn">Open Saved Records</button>
+      <button class="btn btn-primary btn-sm" onclick="closeBdnDetails()">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- ═══ RELOAD QUANTITY MODAL ═══ -->
 <!-- Loading completed: the quantity actually loaded (per BL) — deducted from the deal -->
 <div id="bl-modal" style="display:none;position:fixed;inset:0;background:var(--overlay);backdrop-filter:blur(4px);z-index:9650;align-items:center;justify-content:center" onclick="if(event.target===this)closeBlModal()">

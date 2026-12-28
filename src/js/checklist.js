@@ -631,6 +631,11 @@ async function saveChecklistRecord(uid) {
     notes:    rec.notes || '',
     supplied: true,
   };
+  // The nomination's details as they are now (ETA, laycan, agent, spec, remarks…) stay with the
+  // record, so the delivery can be looked up by its BDN number after the card is removed.
+  const _nomSnap = typeof _nomSnapshot === 'function' ? _nomSnapshot(rec.nomUid) : null;
+  if (_nomSnap && Object.keys(_nomSnap).length) supplyRec.nom = _nomSnap;
+  else { const _prevNom = _savedSupplies.find(r => r.checklistUid === uid && _isPlainObj(r.nom)); if (_prevNom) supplyRec.nom = _deepClone(_prevNom.nom); } // card gone: keep what an earlier save kept
   if (_stsOf(_stsLookup(), rec)) supplyRec.sts = true;   // ship-to-ship supply (the nomination's card says; the record's own stamp if the card is gone)
 
   // Replace existing saved record for this exact checklist entry (stable uid),
