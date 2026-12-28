@@ -10,7 +10,9 @@
      (record.nom), so they are still shown after the nomination card is removed — also after
      the record is edited, and on another device; a delivery saved before that takes them
      from its card while the card is there
-   • nothing is changed by searching or opening the panel (no cloud write)
+   • the panel can be printed (the sheet alone, A4 portrait) and downloaded as a PDF in the
+     look of the other reports — same sections as the panel
+   • nothing is changed by searching, opening, printing or downloading (no cloud write)
    node suites/fix2/bdn-search.test.js [appDir] */
 const path = require('path');
 if (process.argv[2]) process.env.APP_DIR = path.resolve(process.argv[2]);
@@ -103,8 +105,29 @@ const day = iso => { const d = new Date(Date.parse(iso) + 4 * 3600000); return `
     check('S1 a delivery of one grade shows that grade only; no nomination card and nothing kept: what the record has, with a note', JSON.stringify(d.qty) === JSON.stringify([['LSMGO', '450 MT', '449 MT', 'M/77', '—', 'HIT']]) && d.nom.Port === 'FUJ A — Fujairah Anchorage' && !d.nom.ETA && !d.nom['Added to FLOW'] && d.hint && /No remarks/.test(d.remarks) && !d.del.Dispute, d);
     const a = await A.page.evaluate(() => { closeBdnDetails(); const x = __pick('0102'); document.getElementById('bdn-go-btn').click(); return { x, page: document.querySelector('.page.active') && document.querySelector('.page.active').id, open: document.getElementById('bdn-modal').style.display }; });
     check('S1 an archived delivery says so and its button opens Archives', a.x.sub === 'VLSFO · OLD TRADER · archived record' && a.x.go === 'Open Archives' && a.x.qty[0][1] === '1,200 MT' && a.x.qty[0][4] === '05 Mar 2026' && a.x.del.Supplied === '05 Mar 2026' && a.page === 'page-archives' && a.open === 'none', a);
+    // Print and Download PDF from the panel (the first delivery again)
+    const out = await A.page.evaluate(async () => {
+      showPage('records'); __pick('1024');
+      let got = null, name = ''; const orig = _flowSaveOrShareBlob; _flowSaveOrShareBlob = async (b, n) => { got = b; name = n; };
+      const btn = document.getElementById('bdn-pdf-btn'); btn.click();
+      for (let i = 0; i < 100 && !got; i++) await new Promise(r => setTimeout(r, 100));
+      _flowSaveOrShareBlob = orig;
+      const buf = new Uint8Array(await got.arrayBuffer()); let txt = ''; for (let i = 0; i < buf.length; i++) txt += String.fromCharCode(buf[i]);
+      let printed = 0; const oPrint = window.print; window.print = () => { printed++; };
+      document.getElementById('bdn-print-btn').click();
+      await new Promise(r => setTimeout(r, 300));
+      const c = document.getElementById('print-only-container');
+      const sheet = { shown: c.style.display, text: c.textContent.replace(/\s+/g, ' '), rows: [...c.querySelectorAll('.bdnp-q tbody tr')].map(t => [...t.children].map(x => x.textContent).concat(t.className ? ['HIT'] : [])), page: (document.getElementById('bdn-print-page') || {}).textContent };
+      window.dispatchEvent(new Event('afterprint')); window.print = oPrint;
+      return { name, pdf: txt.startsWith('%PDF'), txt, btn: [btn.disabled, btn.textContent], printed, sheet, after: [c.style.display, c.innerHTML.length], panel: document.getElementById('bdn-modal').style.display };
+    });
+    const has = t => out.txt.includes('(' + t + ')');
+    check('S1 Download PDF: a PDF named after the BDN and the vessel; the button is usable again', out.pdf && out.name === 'BDN_ABP-1024-26_VITORIA.pdf' && out.btn[0] === false && out.btn[1] === 'Download PDF', { name: out.name, btn: out.btn });
+    check('S1 the PDF carries the title, nomination, both grades with BDN numbers and dates, the delivery and the remarks', has('Nomination') && has('Quantities and BDN') && has('Delivery') && has('Remarks') && has('ISS') && has('697.5 MT') && has('ABP 1024 / 26') && has('ABP 1025 / 26') && has('30 Oct 2026') && has('After laycan') && has('Short delivery claimed by vessel') && /BDN No\. ABP 1024 \/ 26/.test(out.txt) && /Page 1 of 1/.test(out.txt), out.txt.match(/\(([^()]{2,60})\) Tj/g));
+    check('S1 the PDF is in the reports\' colours (navy band, fuel tiles, purple table)', /0\.04\d* 0\.1[45]\d* 0\.27\d* rg/.test(out.txt) && /0\.3[56]\d* 0\.31\d* 0\.7[45]\d* rg/.test(out.txt) && /0\.17\d* 0\.37\d* 0\.66\d* rg/.test(out.txt), (out.txt.match(/[\d.]+ [\d.]+ [\d.]+ rg/g) || []).filter((x, i, a) => a.indexOf(x) === i).slice(0, 14));
+    check('S1 Print: the sheet alone goes to the printer (A4 portrait, white) with the same sections; cleared afterwards, the panel stays open', out.printed === 1 && out.sheet.shown === 'block' && /A4 portrait/.test(out.sheet.page) && /BDN No\. ABP 1024 \/ 26 — VITORIA/.test(out.sheet.text) && /Nomination.*Quantities and BDN.*Delivery.*Remarks ?Short delivery claimed by vessel/.test(out.sheet.text) && /Agent ?ISS/.test(out.sheet.text) && JSON.stringify(out.sheet.rows) === JSON.stringify([['VLSFO', '700 MT', '697.5 MT', 'ABP 1024 / 26', '30 Oct 2026', 'HIT'], ['LSMGO', '120 MT', '120 MT', 'ABP 1025 / 26', '—']]) && out.after[0] === 'none' && out.after[1] === 0 && out.panel === 'flex', { printed: out.printed, sheet: out.sheet, after: out.after });
     await A.page.evaluate(() => _waitForSaveIdle());
-    check('S1 searching and opening the panel writes nothing to the cloud', U.writes(db, 'user-operator').length === before, { before, after: U.writes(db, 'user-operator').length });
+    check('S1 searching, opening, printing and downloading write nothing to the cloud', U.writes(db, 'user-operator').length === before, { before, after: U.writes(db, 'user-operator').length });
   });
 
   await scenario(browser, 'S2 kept with the record', async (openT) => {
