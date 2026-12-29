@@ -32,6 +32,26 @@ const J = JSON.stringify;
   ok('classic theme toggle still works', await pg.evaluate(() => document.documentElement.dataset.theme === 'light' && Chart.defaults.color === '#47617D' && localStorage.getItem('flow-theme') === 'light'));
   await pg.evaluate(() => toggleSkin());
   ok('back to harbour (light forced, flow-theme untouched)', await pg.evaluate(() => document.documentElement.dataset.skin === 'harbour' && document.documentElement.dataset.theme === 'light' && localStorage.getItem('flow-skin') === 'harbour' && localStorage.getItem('flow-theme') === 'light'));
+  // 2b. the page is exactly as tall as the window when its content is short (it used to be one
+  // header taller, so it scrolled and left a blank strip under the sidebar), in both looks; and
+  // on a long page scrolled to the end the sidebar still reaches the bottom of the window
+  await pg.setViewportSize({ width: 1600, height: 900 });
+  const fit = () => pg.evaluate(async () => {
+    const o = document.getElementById('flow-welcome-overlay'); if (o) o.remove();
+    showPage('availability'); window.scrollTo({ top: 0, behavior: 'instant' }); await new Promise(r => setTimeout(r, 250));
+    const sb = document.querySelector('.sidebar').getBoundingClientRect(), short = [document.documentElement.scrollHeight - innerHeight, Math.round(sb.bottom) - innerHeight];
+    const pad = document.createElement('div'); pad.style.height = '2400px'; document.querySelector('.page.active').appendChild(pad);
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); await new Promise(r => setTimeout(r, 250));
+    const sb2 = document.querySelector('.sidebar').getBoundingClientRect(), long = [scrollY > 1000, Math.round(sb2.bottom) - innerHeight, Math.round(sb2.top) - parseFloat(getComputedStyle(document.querySelector('.sidebar')).top)];
+    pad.remove(); window.scrollTo({ top: 0, behavior: 'instant' });
+    return { skin: document.documentElement.dataset.skin, short, long };
+  });
+  r = await fit();
+  ok('harbour: a short page does not scroll and the sidebar reaches the bottom; also at the end of a long page', r.skin === 'harbour' && J(r.short) === '[0,0]' && J(r.long) === '[true,0,0]', r);
+  await pg.evaluate(() => toggleSkin()); await pg.waitForTimeout(200);
+  r = await fit();
+  ok('classic: the same', r.skin === 'classic' && J(r.short) === '[0,0]' && J(r.long) === '[true,0,0]', r);
+  await pg.evaluate(() => toggleSkin()); await pg.waitForTimeout(200);
   const errs = app.errors.filter(e => !/capacitorExports/.test(e));
   ok('no page errors', errs.length === 0, errs);
   await app.ctx.close();
