@@ -400,7 +400,11 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.
 /* ── Reset ── */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;height:100%}
-body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:13.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+/* display:flow-root keeps .layout's margin-top (the room for the fixed header) INSIDE the body.
+   Without it that margin collapsed through the body and pushed it down, so the document was one
+   header taller than the window: every page scrolled a little even when empty, and once scrolled
+   the sticky sidebar ran out of its container and left a header-high blank strip under itself. */
+body{display:flow-root;font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:13.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
 ::-webkit-scrollbar{width:4px;height:4px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:rgba(0,0,0,.12);border-radius:4px}
