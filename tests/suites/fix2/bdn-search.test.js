@@ -55,7 +55,7 @@ window.__panel = function() {
   const m = document.getElementById('bdn-modal'); if (!m || m.style.display !== 'flex') return null;
   const kv = id => { const o = {}; document.querySelectorAll('#' + id + ' .bdn-kv').forEach(e => { o[e.children[0].textContent] = e.children[1].textContent; }); return o; };
   return { title: document.getElementById('bdn-title').textContent, sub: document.getElementById('bdn-sub').textContent, vessel: document.querySelector('#bdn-body .bdn-vessel').textContent.trim(),
-    nom: kv('bdn-nom'), nomRemarks: (document.getElementById('bdn-nom-remarks') || {}).textContent || '', hint: !!document.querySelector('#bdn-body .bdn-hint'),
+    nom: kv('bdn-nom'), nomRemarks: (document.getElementById('bdn-nom-remarks') || {}).textContent || '', hint: !!document.querySelector('#bdn-body .bdn-hint:not(#bdn-deal-hint)'), dealHint: !!document.getElementById('bdn-deal-hint'),
     qty: [...document.querySelectorAll('#bdn-qty tbody tr')].map(t => [...t.children].map(c => c.textContent.trim()).concat(t.className ? ['HIT'] : [])),
     del: kv('bdn-del'), remarks: document.getElementById('bdn-remarks').textContent, go: document.getElementById('bdn-go-btn').textContent };
 };
@@ -97,6 +97,7 @@ const day = iso => { const d = new Date(Date.parse(iso) + 4 * 3600000); return `
     const p = await A.page.evaluate(() => { showPage('schedule'); return __pick('1024'); });
     check('S1 clicking the hit opens the BDN details with the number, grade and vessel', p && p.title === 'BDN No. ABP 1024 / 26' && p.sub === 'VLSFO · VITORIA' && p.vessel === 'VITORIA', p);
     check('S1 nomination: when it was added to FLOW (from the nomination id), ETA, port, agent and spec from its card', p.nom['Added to FLOW'] === '03 Nov 2026, 09:30' && p.nom.ETA === VITORIA.eta && p.nom.Port === 'KFK A — Khor Fakkan Anchorage' && p.nom.Agent === 'ISS' && p.nom.Spec === 'ISO 8217:2010' && !p.hint, p.nom);
+    check('S1 the deal done date is always shown: "—" with a note where to enter it when none is known', p.nom['Deal done date'] === '—' && p.dealHint && Object.keys(p.nom)[1] === 'Deal done date', p.nom);
     check('S1 quantities: nominated and actual of both grades, BDN numbers and dates; the searched BDN is marked', JSON.stringify(p.qty) === JSON.stringify([['VLSFO', '700 MT', '697.5 MT', 'ABP 1024 / 26', '30 Oct 2026', 'HIT'], ['LSMGO', '120 MT', '120 MT', 'ABP 1025 / 26', '—']]), p.qty);
     check('S1 delivery: Supplied is the BDN date (not the scheduled day on the record), barge, laycan status and dispute from the Delivery Log; the remarks', p.del.Supplied === '30 Oct 2026' && p.del.Barge === 'Barge 1' && p.del['Laycan status'] === 'After laycan' && p.del.Dispute === 'Yes' && p.remarks === 'Short delivery claimed by vessel' && p.go === 'Open Saved Records', p);
     const m = await A.page.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); const closed = document.getElementById('bdn-modal').style.display; const q = __pick('1025'); return { closed, q, input: document.getElementById('global-search-input').value }; });
@@ -128,6 +129,22 @@ const day = iso => { const d = new Date(Date.parse(iso) + 4 * 3600000); return `
     check('S1 Print: the sheet alone goes to the printer (A4 portrait, white) with the same sections; cleared afterwards, the panel stays open', out.printed === 1 && out.sheet.shown === 'block' && /A4 portrait/.test(out.sheet.page) && /BDN No\. ABP 1024 \/ 26 — VITORIA/.test(out.sheet.text) && /Nomination.*Quantities and BDN.*Delivery.*Remarks ?Short delivery claimed by vessel/.test(out.sheet.text) && /Agent ?ISS/.test(out.sheet.text) && JSON.stringify(out.sheet.rows) === JSON.stringify([['VLSFO', '700 MT', '697.5 MT', 'ABP 1024 / 26', '30 Oct 2026', 'HIT'], ['LSMGO', '120 MT', '120 MT', 'ABP 1025 / 26', '—']]) && out.after[0] === 'none' && out.after[1] === 0 && out.panel === 'flex', { printed: out.printed, sheet: out.sheet, after: out.after });
     await A.page.evaluate(() => _waitForSaveIdle());
     check('S1 searching, opening, printing and downloading write nothing to the cloud', U.writes(db, 'user-operator').length === before, { before, after: U.writes(db, 'user-operator').length });
+    check('S1 the printed sheet and the PDF carry the deal done date line too', /Deal done date ?—/.test(out.sheet.text) && /Deal done date/i.test(out.txt.replace(/\) Tj[^(]*\(/g, '')), out.sheet.text.slice(0, 300));
+    // an older delivery (no nomination card, nothing kept): the deal done date is entered in Saved Records > Edit
+    const dd = await A.page.evaluate(async () => {
+      closeBdnDetails(); openEditRecord('r2');
+      const e = document.getElementById('er-deal-date'), was = e.value; e.value = '2026-11-20'; updateEditDiff();
+      const diff = document.getElementById('er-diff-rows').textContent.replace(/\s+/g, ' ');
+      await saveEditRecord(); await _waitForSaveIdle();
+      const p = __pick('M/77'), rec = _savedSupplies.find(x => x.id === 'r2');
+      closeBdnDetails(); openEditRecord('r2'); const shown = document.getElementById('er-deal-date').value;
+      document.getElementById('er-deal-date').value = ''; await saveEditRecord(); await _waitForSaveIdle();
+      const cleared = __pick('M/77'); closeBdnDetails();
+      return { was, diff, p, rec: { dealDate: rec.dealDate, mgoAct: rec.mgoAct, bdnM: rec.bdnM, supplyDate: rec.supplyDate }, shown, cleared, after: _savedSupplies.find(x => x.id === 'r2').dealDate };
+    });
+    const cr2 = (U.row(db).payload.records || []).find(r => r.id === 'r2');
+    check('S1 Edit Record has a Deal Done Date: entered there, it shows in the BDN details and is saved with the record (nothing else changes)', dd.was === '' && /Deal done date: — → 20 Nov 2026/.test(dd.diff) && dd.p.nom['Deal done date'] === '20 Nov 2026' && !dd.p.dealHint && dd.rec.dealDate === '2026-11-20' && dd.rec.mgoAct === 449 && dd.rec.bdnM === 'M/77' && dd.rec.supplyDate === T2 && dd.shown === '2026-11-20', dd);
+    check('S1 emptying it again shows "—" (also in the cloud)', dd.cleared.nom['Deal done date'] === '—' && dd.cleared.dealHint && dd.after === '' && cr2 && cr2.dealDate === '', { cleared: dd.cleared.nom, after: dd.after, cr2: cr2 && cr2.dealDate });
   });
 
   await scenario(browser, 'S2 kept with the record', async (openT) => {
@@ -155,16 +172,17 @@ const day = iso => { const d = new Date(Date.parse(iso) + 4 * 3600000); return `
       closeBdnDetails(); showPage('records');
       const r0 = _savedSupplies.find(x => x.bdnV === 'FLW-5001');
       openEditRecord(r0.id);
+      const dealShown = document.getElementById('er-deal-date').value;
       document.getElementById('er-vlsfo-act').value = '98'; document.getElementById('er-notes').value = 'Hose connected late';
       await saveEditRecord(); await _waitForSaveIdle();
       const r = _savedSupplies.filter(x => x.bdnV === 'FLW-5001');
-      return { n: r.length, act: r[0] && r[0].vlsfoAct, nom: r[0] && r[0].nom && r[0].nom.agent };
+      return { n: r.length, act: r[0] && r[0].vlsfoAct, nom: r[0] && r[0].nom && r[0].nom.agent, dealShown, dealOwn: r[0] && r[0].dealDate, dealKept: r[0] && r[0].nom && r[0].nom.dealDate };
     });
-    check('S2 editing the saved record keeps the nomination details', again.n === 1 && +again.act === 98 && again.nom === 'GAC Fujairah', again);
+    check('S2 editing the saved record keeps the nomination details; Edit Record shows the deal done date kept from the nomination and leaves it alone when untouched', again.n === 1 && +again.act === 98 && again.nom === 'GAC Fujairah' && again.dealShown === '2026-11-01' && again.dealOwn === undefined && again.dealKept === '2026-11-01', again);
     // another device sees the same details
     const B = await openT(db, 'user-operator2');
     const b = await B.page.evaluate(async () => { await _pollOnce(true); return __pick('FLW-5001'); });
-    check('S2 another device finds the BDN with the same details', b && b.title === 'BDN No. FLW-5001' && b.nom.Agent === 'GAC Fujairah' && b.nom.ETA === ALPHA.eta && b.qty[0][2] === '98 MT' && b.remarks === 'Hose connected late', b);
+    check('S2 another device finds the BDN with the same details', b && b.title === 'BDN No. FLW-5001' && b.nom.Agent === 'GAC Fujairah' && b.nom.ETA === ALPHA.eta && b.nom['Deal done date'] === '01 Nov 2026' && b.qty[0][2] === '98 MT' && b.remarks === 'Hose connected late', b);
   });
 
   await scenario(browser, 'S3 trader', async (openT) => {

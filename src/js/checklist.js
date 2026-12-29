@@ -636,6 +636,7 @@ async function saveChecklistRecord(uid) {
   const _nomSnap = typeof _nomSnapshot === 'function' ? _nomSnapshot(rec.nomUid) : null;
   if (_nomSnap && Object.keys(_nomSnap).length) supplyRec.nom = _nomSnap;
   else { const _prevNom = _savedSupplies.find(r => r.checklistUid === uid && _isPlainObj(r.nom)); if (_prevNom) supplyRec.nom = _deepClone(_prevNom.nom); } // card gone: keep what an earlier save kept
+  { const _prevDeal = _savedSupplies.find(r => r.checklistUid === uid && typeof r.dealDate === 'string'); if (_prevDeal) supplyRec.dealDate = _prevDeal.dealDate; } // a Deal Done Date entered on the record (Edit Record) survives a re-save
   if (_stsOf(_stsLookup(), rec)) supplyRec.sts = true;   // ship-to-ship supply (the nomination's card says; the record's own stamp if the card is gone)
 
   // Replace existing saved record for this exact checklist entry (stable uid),
