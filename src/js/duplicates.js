@@ -136,17 +136,27 @@ function renderSavedRecords() {
 }
 
 let _editingRecordId = null, _editingOrig = null, _editingShown = null;
-const _ER_FIELDS = ['vessel', 'barge', 'agent', 'spec', 'dateStr', 'vlsfoAct', 'mgoAct', 'bdnV', 'bdnM', 'bdnDateV', 'bdnDateM', 'notes', 'supplied'];
+const _ER_FIELDS = ['vessel', 'barge', 'agent', 'spec', 'dealDate', 'dateStr', 'vlsfoAct', 'mgoAct', 'bdnV', 'bdnM', 'bdnDateV', 'bdnDateM', 'notes', 'supplied'];
 function _erFormValues() {
   const g = function(id) { const el = document.getElementById(id); return el ? String(el.value == null ? '' : el.value) : ''; };
   return {
-    vessel: g('er-vessel').trim(), barge: g('er-barge').trim(), agent: g('er-agent').trim(), spec: g('er-spec').trim(),
+    vessel: g('er-vessel').trim(), barge: g('er-barge').trim(), agent: g('er-agent').trim(), spec: g('er-spec').trim(), dealDate: _dealDateYmd(g('er-deal-date')),
     dateStr: g('er-date').trim(), vlsfoAct: parseFloat(g('er-vlsfo-act')) || 0, mgoAct: parseFloat(g('er-mgo-act')) || 0,
     bdnV: g('er-bdn-v').trim().slice(0, 60), bdnM: g('er-bdn-m').trim().slice(0, 60), bdnDateV: _bdnYmd(g('er-bdn-date-v')), bdnDateM: _bdnYmd(g('er-bdn-date-m')), notes: g('er-notes').trim(), supplied: g('er-supplied') === 'yes',
   };
 }
+/* A saved delivery's Deal Done Date ('YYYY-MM-DD' or ''): the one entered on the record itself
+   (Edit Record — also an emptied one), else the one kept from its nomination when the supply
+   was saved, else the nomination card's while that card is still in FLOW. */
+function _recDealDate(r) {
+  if (!r) return '';
+  if (typeof r.dealDate === 'string') return _dealDateYmd(r.dealDate);
+  const kept = _isPlainObj(r.nom) ? _dealDateYmd(r.nom.dealDate) : '';
+  return kept || (r.nomUid && typeof _dealDateForNom === 'function' ? _dealDateForNom(r.nomUid, '') : '');
+}
 // A record's value for one dialog field, the way the dialog reads it.
 function _erRecVal(r, k) {
+  if (k === 'dealDate') return _recDealDate(r);
   if (k === 'vlsfoAct') return _recActQty(r, 'v');
   if (k === 'mgoAct') return _recActQty(r, 'm');
   if (k === 'supplied') return !!r.supplied;
@@ -159,6 +169,7 @@ function openEditRecord(id) {
   document.getElementById('er-barge').value     = r.barge     || '';
   document.getElementById('er-agent').value     = r.agent     || '';
   document.getElementById('er-spec').value      = r.spec      || '';
+  document.getElementById('er-deal-date').value = _recDealDate(r);
   document.getElementById('er-date').value      = r.dateStr   || '';
   document.getElementById('er-vlsfo-nom').value = r.vlsfoNom  || 0;
   document.getElementById('er-vlsfo-act').value = _recActQty(r, 'v');
@@ -259,6 +270,8 @@ function updateEditDiff() {
     const show = function(v) { return _bdnYmd(v) ? _dealDateStr(v) : '—'; };
     if (edited(b[0])) diffs.push(`<div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:${b[2]};flex-shrink:0"></span><span>BDN date (${b[1]}): <strong>${esc(show(r[b[0]]))}</strong> → <strong style="color:${b[2]}">${esc(show(now[b[0]]))}</strong></span></div>`);
   });
+  if (edited('dealDate')) { const show = function(v) { return _dealDateYmd(v) ? _dealDateStr(v) : '—'; };
+    diffs.push(`<div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:var(--azure);flex-shrink:0"></span><span>Deal done date: <strong>${esc(show(_recDealDate(r)))}</strong> → <strong style="color:var(--azure)">${esc(show(now.dealDate))}</strong></span></div>`); }
   if (edited('supplied')) diffs.push(`<div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:var(--amber);flex-shrink:0"></span><span>Status: <strong>${r.supplied?'Completed':'Pending'}</strong> → <strong style="color:${now.supplied?'var(--green)':'var(--amber)'}">${now.supplied?'Completed':'Pending'}</strong></span></div>`);
   const diffEl = document.getElementById('er-diff'), rowEl = document.getElementById('er-diff-rows');
   if (diffs.length) { diffEl.style.display='block'; rowEl.innerHTML=diffs.join(''); }

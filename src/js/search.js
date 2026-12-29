@@ -52,7 +52,7 @@ function _globalSearchRun(qRaw) {
   // 4) BDN numbers — saved and archived deliveries. A query with a digit in it is most
   // likely a BDN number, so those hits come first; clicking one opens the BDN details.
   const bdnHits = _bdnSearch(qRaw).slice(0, 12).map(function(h) {
-    return { type: 'BDN', label: h.bdn + ' — ' + (h.rec.vessel || '—'), sub: (h.g === 'v' ? 'VLSFO' : 'LSMGO') + ' · ' + _bdnSupplyDay(h.rec), action: function() { openBdnDetails(h.rec, h.g); } };
+    return { type: 'BDN', label: h.bdn + ' — ' + (h.rec.vessel || '—'), sub: (h.g === 'v' ? 'VLSFO' : 'LSMGO') + ' · ' + _bdnSupplyDay(h.rec, h.g), action: function() { openBdnDetails(h.rec, h.g); } };
   });
   if (/\d/.test(q)) Array.prototype.unshift.apply(results, bdnHits); else Array.prototype.push.apply(results, bdnHits);
 
@@ -90,7 +90,12 @@ function _globalSearchRun(qRaw) {
    Numbers are compared without spaces, dashes, slashes or letter case ("abp-1024/26" finds
    "ABP 1024 / 26"); two characters are enough to start. */
 function _bdnNorm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-function _bdnSupplyDay(r) {
+// The day the delivery was supplied. The BDN is dated on the day of supply, so the BDN date
+// is the supply date: of the grade that was searched for, else of the other grade. Only a
+// delivery with no BDN date at all falls back to the record's own (scheduled) date.
+function _bdnSupplyDay(r, g) {
+  const ymd = r ? (_bdnYmd(g === 'm' ? r.bdnDateM : r.bdnDateV) || _bdnYmd(g === 'm' ? r.bdnDateV : r.bdnDateM)) : '';
+  if (ymd) return _dealDateStr(ymd);
   const d = r && r.supplyDate ? _parseDateLocal(r.supplyDate) : null;
   if (d && !isNaN(d.getTime()) && !r._noRealDate) return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   return (r && r.dateStr) ? String(r.dateStr).replace(/\s+\d{1,2}:\d{2}.*$/, '') : '—';
@@ -151,9 +156,9 @@ function _bdnDetails(r, g) {
     vessel: r.vessel || r.name || '—', sts: !!(typeof _stsOf === 'function' ? _stsOf(_stsLookup(), r) : r.sts),
     nomAdded: added ? fmt24(added).replace(/\s{2,}/, ', ') : '', nomFrom: kept ? 'record' : (card ? 'card' : ''),
     eta: nom.eta || '', laycan: nom.lc || '', port: area, agent: nom.agent || r.agent || '', spec: nom.spec || r.spec || '',
-    imo: nom.imo || '', mmsi: nom.mmsi || '', dealDate: nom.dealDate ? _dealDateStr(nom.dealDate) : '', nomRemarks: nom.remarks || '',
+    imo: nom.imo || '', mmsi: nom.mmsi || '', dealDate: _recDealDate(r) ? _dealDateStr(_recDealDate(r)) : '', nomRemarks: nom.remarks || '',
     grades: [grade('v', 'V', 'VLSFO', r.vlsfoNom, r.bdnV, r.bdnDateV), grade('m', 'M', 'LSMGO', r.mgoNom, r.bdnM, r.bdnDateM)].filter(Boolean),
-    supplied: _bdnSupplyDay(r) + (r.supplied === false ? ' (not completed)' : ''), barge: _resolveRecordBargeName(r),
+    supplied: _bdnSupplyDay(r, g) + (r.supplied === false ? ' (not completed)' : ''), barge: _resolveRecordBargeName(r),
     laycanStatus: log.laycan, dispute: log.dispute, remarks: String(r.notes || '').trim() || log.disputeNote,
     archived: !!r._fromArchive,
   };
@@ -167,8 +172,8 @@ function openBdnDetails(rec, g) {
   document.getElementById('bdn-title').textContent = 'BDN No. ' + (d.bdn || '—');
   document.getElementById('bdn-sub').textContent = d.gradeName + ' · ' + d.vessel + (d.archived ? ' · archived record' : '');
   const kv = function(label, value, cls) { return value ? '<div class="bdn-kv' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span><strong>' + esc(value) + '</strong></div>' : ''; };
-  const nomRows = kv('Added to FLOW', d.nomAdded) + kv('ETA', d.eta) + kv('Laycan', d.laycan) + kv('Port', d.port) + kv('Agent', d.agent) + kv('Spec', d.spec) +
-    kv('IMO', d.imo) + kv('MMSI', d.imo ? '' : d.mmsi) + kv('Deal done date', d.dealDate);
+  const nomRows = kv('Added to FLOW', d.nomAdded) + kv('Deal done date', d.dealDate || '—') + kv('ETA', d.eta) + kv('Laycan', d.laycan) + kv('Port', d.port) + kv('Agent', d.agent) + kv('Spec', d.spec) +
+    kv('IMO', d.imo) + kv('MMSI', d.imo ? '' : d.mmsi);
   body.innerHTML =
     '<div class="bdn-head"><div class="bdn-vessel">' + esc(d.vessel) + (d.sts ? ' <span class="bdn-tag">STS</span>' : '') + '</div>' +
       '<div class="bdn-chip bdn-chip-' + (g === 'm' ? 'm' : 'v') + '">' + esc(d.gradeName) + ' BDN ' + esc(d.bdn || '—') + '</div></div>' +
@@ -176,6 +181,7 @@ function openBdnDetails(rec, g) {
     '<div class="bdn-grid" id="bdn-nom">' + (nomRows || '<div class="bdn-none">No nomination details are kept for this delivery.</div>') + '</div>' +
     (d.nomRemarks ? '<div class="bdn-note" id="bdn-nom-remarks"><span>Nomination remarks</span>' + esc(d.nomRemarks) + '</div>' : '') +
     (!d.nomFrom && nomRows ? '<div class="bdn-hint">ETA, laycan and agent are kept with deliveries saved from now on; this one was saved earlier and its nomination card is no longer in FLOW.</div>' : '') +
+    (!d.dealDate && !d.archived ? '<div class="bdn-hint" id="bdn-deal-hint">No deal done date is entered for this delivery — add it in Saved Records › Edit.</div>' : '') +
     '<div class="bdn-sec">Quantities and BDN</div>' +
     '<table class="bdn-tbl" id="bdn-qty"><thead><tr><th>Grade</th><th>Nominated</th><th>Actual</th><th>BDN No.</th><th>BDN date</th></tr></thead><tbody>' +
       d.grades.map(function(x) { return '<tr class="' + (x.match ? 'bdn-hit' : '') + '"><td><span class="bdn-dot bdn-dot-' + x.key + '"></span>' + esc(x.name) + '</td><td>' + esc(x.nominated) + '</td><td><strong>' + esc(x.actual) + '</strong></td><td>' + esc(x.bdn) + '</td><td>' + esc(x.bdnDate) + '</td></tr>'; }).join('') +
@@ -196,8 +202,8 @@ function closeBdnDetails() { const m = document.getElementById('bdn-modal'); if 
 function _bdnSheet() {
   if (!_bdnCur) return null;
   const d = _bdnDetails(_bdnCur.rec, _bdnCur.g), now = new Date();
-  const nomination = [['Added to FLOW', d.nomAdded], ['ETA', d.eta], ['Laycan', d.laycan], ['Port', d.port], ['Agent', d.agent], ['Spec', d.spec],
-    ['IMO', d.imo], ['MMSI', d.imo ? '' : d.mmsi], ['Deal done date', d.dealDate]].filter(function(x) { return x[1]; });
+  const nomination = [['Added to FLOW', d.nomAdded], ['Deal done date', d.dealDate || '—'], ['ETA', d.eta], ['Laycan', d.laycan], ['Port', d.port], ['Agent', d.agent], ['Spec', d.spec],
+    ['IMO', d.imo], ['MMSI', d.imo ? '' : d.mmsi]].filter(function(x) { return x[1]; });
   const delivery = [['Supplied', d.supplied], ['Barge', d.barge], ['Laycan status', d.laycanStatus], ['Dispute', d.dispute ? 'Yes' : '']].filter(function(x) { return x[1]; });
   return { d: d, nomination: nomination, delivery: delivery, generated: fmt24(now).replace(/\s{2,}/, ' '),
     file: 'BDN_' + (String(d.bdn || 'details').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'details') + '_' + (String(d.vessel).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'vessel') };
