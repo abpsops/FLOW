@@ -52,7 +52,7 @@ function _globalSearchRun(qRaw) {
   // 4) BDN numbers — saved and archived deliveries. A query with a digit in it is most
   // likely a BDN number, so those hits come first; clicking one opens the BDN details.
   const bdnHits = _bdnSearch(qRaw).slice(0, 12).map(function(h) {
-    return { type: 'BDN', label: h.bdn + ' — ' + (h.rec.vessel || '—'), sub: (h.g === 'v' ? 'VLSFO' : 'LSMGO') + ' · ' + _bdnSupplyDay(h.rec), action: function() { openBdnDetails(h.rec, h.g); } };
+    return { type: 'BDN', label: h.bdn + ' — ' + (h.rec.vessel || '—'), sub: (h.g === 'v' ? 'VLSFO' : 'LSMGO') + ' · ' + _bdnSupplyDay(h.rec, h.g), action: function() { openBdnDetails(h.rec, h.g); } };
   });
   if (/\d/.test(q)) Array.prototype.unshift.apply(results, bdnHits); else Array.prototype.push.apply(results, bdnHits);
 
@@ -90,7 +90,12 @@ function _globalSearchRun(qRaw) {
    Numbers are compared without spaces, dashes, slashes or letter case ("abp-1024/26" finds
    "ABP 1024 / 26"); two characters are enough to start. */
 function _bdnNorm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-function _bdnSupplyDay(r) {
+// The day the delivery was supplied. The BDN is dated on the day of supply, so the BDN date
+// is the supply date: of the grade that was searched for, else of the other grade. Only a
+// delivery with no BDN date at all falls back to the record's own (scheduled) date.
+function _bdnSupplyDay(r, g) {
+  const ymd = r ? (_bdnYmd(g === 'm' ? r.bdnDateM : r.bdnDateV) || _bdnYmd(g === 'm' ? r.bdnDateV : r.bdnDateM)) : '';
+  if (ymd) return _dealDateStr(ymd);
   const d = r && r.supplyDate ? _parseDateLocal(r.supplyDate) : null;
   if (d && !isNaN(d.getTime()) && !r._noRealDate) return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   return (r && r.dateStr) ? String(r.dateStr).replace(/\s+\d{1,2}:\d{2}.*$/, '') : '—';
@@ -153,7 +158,7 @@ function _bdnDetails(r, g) {
     eta: nom.eta || '', laycan: nom.lc || '', port: area, agent: nom.agent || r.agent || '', spec: nom.spec || r.spec || '',
     imo: nom.imo || '', mmsi: nom.mmsi || '', dealDate: nom.dealDate ? _dealDateStr(nom.dealDate) : '', nomRemarks: nom.remarks || '',
     grades: [grade('v', 'V', 'VLSFO', r.vlsfoNom, r.bdnV, r.bdnDateV), grade('m', 'M', 'LSMGO', r.mgoNom, r.bdnM, r.bdnDateM)].filter(Boolean),
-    supplied: _bdnSupplyDay(r) + (r.supplied === false ? ' (not completed)' : ''), barge: _resolveRecordBargeName(r),
+    supplied: _bdnSupplyDay(r, g) + (r.supplied === false ? ' (not completed)' : ''), barge: _resolveRecordBargeName(r),
     laycanStatus: log.laycan, dispute: log.dispute, remarks: String(r.notes || '').trim() || log.disputeNote,
     archived: !!r._fromArchive,
   };
