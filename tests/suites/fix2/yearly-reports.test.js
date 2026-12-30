@@ -11,13 +11,14 @@
      Download PDF / Download Excel. The PDF is a designed report — cover, executive summary,
      charts (columns per month, grade split, laycan columns, nominated against actual), tables
      with share / progress bars, one colour scheme, running header and page numbers. Both hold
-     the same 14 sections built from FLOW's own records (quantities per
+     the same 13 sections built from FLOW's own records (quantities per
      month, deliveries, ports, anchorages, barges, laycan performance and disputes, nominated
-     vs actual, vessels, agents, cargo loaded by month / supplier / terminal, loading deals,
-     record completeness) with highlights on top
+     vs actual, vessels, agents, cargo loaded by month / supplier / terminal, loading deals)
+     with highlights on top
    • in a later year the earlier year is still offered, as a full January–December report
    • a historical month whose deliveries are recorded after all (they add up to its total) loses
-     the "*" mark and is counted and listed like any other month
+     the "*" mark and is counted and listed like any other month; once every historical month is
+     recorded like that, Reports & Analytics shows the year's number of deliveries and average
    node suites/fix2/yearly-reports.test.js [appDir] */
 const path = require('path');
 if (process.argv[2]) process.env.APP_DIR = path.resolve(process.argv[2]);
@@ -161,7 +162,7 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
       /^FY26: [\d,.]+ MT delivered · 38 deliveries recorded · 80% on time · 10,595 MT loaded$/.test(card.sum), card);
     const d = await A.page.evaluate(() => { const D = _ypData(2026), k = _fyKpis(2026); return { tot: [D.totalV, D.totalM], fy: [k.totalV, k.totalM], n: D.n, seedMonths: D.months.filter(x => x.seed).length, best: D.best && D.best.name, ports: D.ports.map(g => [g.key, g.n]), areas: D.areas.map(g => g.key), barges: D.barges.map(g => [g.key, g.n]),
       tim: D.tim, timing: D.timing.map(x => [x.name, x.within, x.before, x.after, x.disputes]), nomAct: D.nomAct.map(x => [x.grade, x.n]), vessels: D.vessels.length, repeat: D.repeat, sts: D.sts, mix: D.mix, agents: D.agents.map(g => [g.key, g.n]), noAgent: D.noAgent,
-      load: D.load, loadMonths: D.loadMonths.map(x => [x.name, x.n]), loadSup: D.loadSup.map(g => [g.key, g.n]), loadTerm: D.loadTerm.map(g => g.key), deals: D.deals.map(x => [x.supplier, x.grade, x.bought, x.lifted, x.left, x.status]), complete: D.complete }; });
+      load: D.load, loadMonths: D.loadMonths.map(x => [x.name, x.n]), loadSup: D.loadSup.map(g => [g.key, g.n]), loadTerm: D.loadTerm.map(g => g.key), deals: D.deals.map(x => [x.supplier, x.grade, x.bought, x.lifted, x.left, x.status]) }; });
     check('S2 quantities are the Bunker Quantity series (January onward, 7 historical months); 38 deliveries recorded one by one', d.tot[0] === d.fy[0] && d.tot[1] === d.fy[1] && d.n === 38 && d.seedMonths === 7 && d.best === 'February', { tot: d.tot, fy: d.fy, n: d.n, best: d.best });
     check('S2 deliveries by port, anchorage and barge', JSON.stringify(d.ports.map(x => x[0]).sort()) === '["Fujairah","Khor Fakkan"]' && d.ports.reduce((s, x) => s + x[1], 0) === 38 && JSON.stringify(d.areas.slice().sort()) === '["FUJ-A","KFK-A"]' &&
       JSON.stringify(d.barges.map(x => x[0]).sort()) === '["FNSA 10","FNSA 11"]' && d.barges.reduce((s, x) => s + x[1], 0) === 38, { ports: d.ports, areas: d.areas, barges: d.barges });
@@ -172,34 +173,34 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
     check('S2 cargo loaded by month, supplier and terminal (BL quantities), and the loading deals with what is left to lift', d.load.n === 5 && d.load.v === 9896 && d.load.m === 699 && JSON.stringify(d.loadMonths) === '[["October",1],["November",2],["December",2]]' &&
       JSON.stringify(d.loadSup) === '[["ARAMCO",3],["FOT (no deal)",1],["Vitol",1]]' && JSON.stringify(d.loadTerm) === '["VTTI","FOT","FOTT"]' &&
       JSON.stringify(d.deals) === JSON.stringify([['ARAMCO', 'VLSFO', 12000, 8997, 3003, 'Open'], ['Vitol', 'LSMGO', 1500, 699, 801, 'Closed']]), { load: d.load, loadMonths: d.loadMonths, loadSup: d.loadSup, loadTerm: d.loadTerm, deals: d.deals });
-    check('S2 record completeness: what is missing on how many deliveries', JSON.stringify(d.complete) === JSON.stringify([['BDN number', 1], ['BDN date', 1], ['Deal done date', 37], ['Agent', d.noAgent], ['Barge', 0], ['Port', 0]]), d.complete);
+    check('S2 the report has no section about missing details of the records', await A.page.evaluate(() => { const d = _ypDoc(2026); return d.D.complete === undefined && d.sheets[0].sections.length === 13 && !d.sheets[0].sections.some(x => /complete/i.test(x.t)); }));
 
     const pdf = await A.page.evaluate(() => __grab(() => ypDownload('pdf', document.getElementById('yp-pdf-btn'))));
     // section titles as they are written in the PDF (the dash and the brackets are encoded there)
     const titles = [/\(1\. Quantity delivered, month by month\) Tj/, /\(2\. Deliveries\) Tj/, /\(3\. By port\) Tj/, /\(4\. By anchorage\) Tj/, /\(5\. By barge\) Tj/, /\(6\. Laycan performance and disputes /, /\(7\. Nominated and actual quantity\) Tj/, /\(8\. Vessels /, /\(9\. Agents\) Tj/,
-      /\(10\. Cargo loaded, month by month\) Tj/, /\(11\. Cargo loaded, by supplier\) Tj/, /\(12\. Cargo loaded, by terminal\) Tj/, /\(13\. Loading deals of 2026\) Tj/, /\(14\. How complete the records are\) Tj/];
+      /\(10\. Cargo loaded, month by month\) Tj/, /\(11\. Cargo loaded, by supplier\) Tj/, /\(12\. Cargo loaded, by terminal\) Tj/, /\(13\. Loading deals of 2026\) Tj/];
     const plain = pdf ? pdf.txt : '';
-    check('S2 Download PDF: a portrait A4 report named after the year with all 14 sections', pdf && pdf.name === 'FLOW_Yearly_Performance_2026.pdf' && pdf.head === '%PDF' && /^0 0 595\.2\d* 841\.8\d*$/.test(pdf.box) && pdf.pages >= 3 && titles.every(t => t.test(plain)),
+    check('S2 Download PDF: a portrait A4 report named after the year with all 13 sections and nothing about how complete the records are', pdf && !/How complete/.test(plain) && pdf.name === 'FLOW_Yearly_Performance_2026.pdf' && pdf.head === '%PDF' && /^0 0 595\.2\d* 841\.8\d*$/.test(pdf.box) && pdf.pages >= 3 && titles.every(t => t.test(plain)),
       pdf && { name: pdf.name, box: pdf.box, pages: pdf.pages, missing: titles.filter(t => !t.test(plain)).map(String) });
     check('S2 the PDF opens with the tiles and the highlights, and carries the figures', pdfHas(pdf, 'TOTAL MT') && pdfHas(pdf, 'ON TIME') && pdfHas(pdf, '80%') && pdfHas(pdf, 'DELIVERIES') && pdfHas(pdf, '38') && /Busiest month: February/.test(plain) && /of 35 logged deliveries were on time/.test(plain) &&
-      pdfHas(pdf, 'January *') && pdfHas(pdf, '25,805.705') && pdfHas(pdf, 'Khor Fakkan') && pdfHas(pdf, 'FNSA 10') && pdfHas(pdf, 'ARAMCO') && pdfHas(pdf, '3,003') && pdfHas(pdf, 'Deal done date') && /year to date/.test(plain), (plain.match(/\(([^()]{2,70})\) Tj/g) || []).slice(0, 16));
+      pdfHas(pdf, 'January *') && pdfHas(pdf, '25,805.705') && pdfHas(pdf, 'Khor Fakkan') && pdfHas(pdf, 'FNSA 10') && pdfHas(pdf, 'ARAMCO') && pdfHas(pdf, '3,003') && !pdfHas(pdf, 'Deal done date') && /year to date/.test(plain), (plain.match(/\(([^()]{2,70})\) Tj/g) || []).slice(0, 16));
     // the PDF is a designed report: a cover, an executive summary, charts in the sections, a running header and page numbers
     const look = await A.page.evaluate(() => { const d = _ypDoc(2026), S = d.sheets[0].sections; return { viz: S.map(x => (x.viz || []).map(v => v.type).join('+')), colours: [...new Set(S.map(x => x.c.join(',')))], bars: S.map(x => x.cols.filter(c => c.bar).map(c => c.t).join('+')),
       months: S[0].viz[0].cats, v: S[0].viz[0].series.map(x => [x.name, x.vals.length, x.vals[0]]), lay: S[5].viz[1].series.map(x => [x.name, x.vals]), mix: S[1].viz[1].parts.map(x => [x.l, x.n]) }; });
     check('S2 the PDF has a cover (title, year, period, four headline figures) and an executive summary with the key findings', /\(Yearly Performance\) Tj/.test(plain) && /\(Bunker Planning System\) Tj/.test(plain) && /\(FY26 .* YEAR TO DATE\) Tj/.test(plain) && pdfHas(pdf, 'DELIVERED') && pdfHas(pdf, 'CARGO LOADED') && pdfHas(pdf, '10,595 MT') &&
       pdfHas(pdf, 'Executive summary') && pdfHas(pdf, 'Key findings') && pdf.pages >= 5, { pages: pdf.pages });
-    check('S2 the sections carry charts: quantity per month (VLSFO / LSMGO columns), deliveries (figures, grade split, per month), laycan (figures and columns), nominated against actual, cargo loaded per month', JSON.stringify(look.viz) === JSON.stringify(['cols', 'cards+seg+cols', '', '', '', 'cards+cols', 'pairs', '', '', 'cols', '', '', '', '']) &&
+    check('S2 the sections carry charts: quantity per month (VLSFO / LSMGO columns), deliveries (figures, grade split, per month), laycan (figures and columns), nominated against actual, cargo loaded per month', JSON.stringify(look.viz) === JSON.stringify(['cols', 'cards+seg+cols', '', '', '', 'cards+cols', 'pairs', '', '', 'cols', '', '', '']) &&
       JSON.stringify(look.months) === JSON.stringify(['Jan*', 'Feb*', 'Mar*', 'Apr*', 'May*', 'Jun*', 'Jul*', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']) && JSON.stringify(look.v) === JSON.stringify([['VLSFO', 12, 25805.705], ['LSMGO', 12, 2872.832]]) &&
       JSON.stringify(look.lay) === JSON.stringify([['Within laycan', [3, 3, 5, 6, 6]], ['Before laycan', [1, 1, 1, 1, 1]], ['After laycan', [1, 1, 2, 2, 1]]]) && JSON.stringify(look.mix) === JSON.stringify([['VLSFO only', 21], ['Both grades', 17], ['LSMGO only', 0]]) &&
       pdfHas(pdf, 'Grades per delivery') && pdfHas(pdf, 'Deliveries per month') && pdfHas(pdf, 'Logged deliveries per month') && pdfHas(pdf, 'Nominated') && pdfHas(pdf, 'Jan*') && pdfHas(pdf, '30K'), look);
-    check('S2 one colour scheme throughout, shares and progress drawn as bars in the tables, and every page after the cover numbered', look.colours.length === 1 && JSON.stringify(look.bars) === JSON.stringify(['Share', '', 'Share', 'Share', 'Share', '', '', 'Share', 'Share', 'Share', 'Share', 'Share', 'Lifted %', 'Complete']) &&
+    check('S2 one colour scheme throughout, shares and progress drawn as bars in the tables, and every page after the cover numbered', look.colours.length === 1 && JSON.stringify(look.bars) === JSON.stringify(['Share', '', 'Share', 'Share', 'Share', '', '', 'Share', 'Share', 'Share', 'Share', 'Share', 'Lifted %']) &&
       new RegExp('\\(Page 2 of ' + pdf.pages + '\\) Tj').test(plain) && new RegExp('\\(Page ' + pdf.pages + ' of ' + pdf.pages + '\\) Tj').test(plain) && !/\(Page 1 of/.test(plain) && /\(Yearly performance report 2026\) Tj/.test(plain), { colours: look.colours, bars: look.bars });
     const xl = await A.page.evaluate(() => __grab(() => ypDownload('xlsx', null)));
     const xr = xl && xl.sheets[0] ? xl.sheets[0].rows : [];
     const cap = xr.map(r => r[0]).filter(v => /^\d+\. /.test(String(v)));
-    check('S2 Download Excel: one sheet with the same 14 sections, the tiles and the highlights', xl && xl.name === 'FLOW_Yearly_Performance_2026.xlsx' && xl.sheets.length === 1 && xl.sheets[0].name === 'Performance 2026' && cap.length === 14 && cap[0] === '1. Quantity delivered, month by month' && cap[13] === '14. How complete the records are' &&
+    check('S2 Download Excel: one sheet with the same 13 sections, the tiles and the highlights', xl && xl.name === 'FLOW_Yearly_Performance_2026.xlsx' && xl.sheets.length === 1 && xl.sheets[0].name === 'Performance 2026' && cap.length === 13 && cap[0] === '1. Quantity delivered, month by month' && cap[12] === '13. Loading deals of 2026' &&
       xr.some(r => /^Total MT: .* ·   On time: 80%$/.test(r[0])) && xr.some(r => /Busiest month: February/.test(r[0])) && xr.some(r => r[0] === 'January *' && r[1] === '—' && r[2] === 25805.705) && xr.some(r => r[0] === 'Total 2026' && r[1] === 38) &&
-      xr.some(r => r[0] === 'ARAMCO' && r[5] === 3003 && r[6] === '75%' && r[7] === 'Open') && xr.some(r => r[0] === 'Deal done date' && r[1] === 37), { name: xl && xl.name, cap, rows: xr.slice(0, 6) });
+      xr.some(r => r[0] === 'ARAMCO' && r[5] === 3003 && r[6] === '75%' && r[7] === 'Open') && !xr.some(r => r[0] === 'Deal done date' || /How complete/.test(String(r[0]))), { name: xl && xl.name, cap, rows: xr.slice(0, 6) });
     await A.page.evaluate(() => _waitForSaveIdle());
     check('S2 the report writes nothing to the cloud and raises no message', U.writes(db, 'user-operator').length === before && (await A.page.evaluate(() => __alerts.length)) === 0, { before, after: U.writes(db, 'user-operator').length });
   });
@@ -231,7 +232,19 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
     const r = await A.page.evaluate(async () => { showPage('records'); const D = _ypData(2026), y = _supYearDoc(2026), d = _ypDoc(2026);
       const mo = await __grab(() => { document.getElementById('sr-dl-month').value = '2026-01'; return srDownload('month', 'xlsx', null); });
       const ser = getMonthlyQuantitySeries(2026), k = _fyKpis(2026);
-      return { seed: D.months.map(x => x.seed), n: D.months.slice(0, 3).map(x => x.n), total: D.n, sum: y.sheets[0].sections[0].rows.slice(0, 3).map(x => x.slice(0, 3)), caps: y.sheets[1].sections.map(x => x.t).slice(0, 2), cats: d.sheets[0].sections[0].viz[0].cats.slice(0, 3),
+      showPage('reports'); refreshReports();
+      const tiles0 = [document.getElementById('rep-ops-count').textContent, document.getElementById('rep-ops-sub').textContent, document.getElementById('rep-avg-vol').textContent];
+      // every historical month itemised: February–June and July get deliveries that add up to their totals too
+      Object.keys(FY26_SEED_MONTHLY_QTY).map(Number).forEach((m) => { const q = FY26_SEED_MONTHLY_QTY[m]; if (m < 1 || m >= FY26_LIVE_FROM_MONTH) return; const d = '2026-' + String(m + 1).padStart(2, '0') + '-1';
+        const one = (i, v, g) => ({ id: 'full' + m + i, vessel: 'FULL ' + m + i, supplied: true, supplyDate: d + i + 'T08:00:00.000Z', dateStr: '1' + i + ' ' + MO[m] + ' 2026', barge: 'FNSA 10', area: 'FUJ A — Fujairah Anchorage', areaCode: 'FUJ-A', vlsfoNom: v, vlsfoAct: v, mgoNom: g, mgoAct: g, bdnV: 'F' + m + i, bdnM: '' });
+        // July is kept the way FLOW's oldest archive is: rows with the shown date and quantities only (name, vQ, mQ — no supply date)
+        const old = (i, v, g) => ({ name: 'OLD ' + i, vQ: v, mQ: g, dateStr: '1' + i + ' Jul 2026  08:00', bargeLabel: 'FNSA 10', area: 'FUJ A — Fujairah Anchorage', areaCode: 'FUJ-A', agent: '', notes: '', spec: '', fromArchive: true });
+        const mk2 = m === 6 ? old : one;
+        _archives[2026][MO[m]] = { year: 2026, month: m, archivedAt: '2026-12-30T00:00:00.000Z', records: [mk2(0, 1000, 0), mk2(1, Math.round((q.fo - 1000) * 1000) / 1000, q.mgo)] }; });
+      refreshReports();
+      const kf = _fyKpis(2026), tiles1 = [document.getElementById('rep-ops-count').textContent, document.getElementById('rep-ops-sub').textContent, document.getElementById('rep-avg-vol').textContent];
+      const full = { tiles0, tiles1, ops: kf.ops, rows: [0,1,2,3,4,5,6,7,8,9,10,11].reduce((a, m) => a + getMonthlyRows(m, 2026).length, 0), avg: Math.round((kf.avgV + kf.avgM) * kf.ops * 1000) / 1000, tot: Math.round((kf.totalV + kf.totalM) * 1000) / 1000, same: kf.totalV === k.totalV && kf.totalM === k.totalM, seedLeft: _ypData(2026).months.filter(x => x.seed).length };
+      return { full, k0: [k.ops, k.countFrom], seed: D.months.map(x => x.seed), n: D.months.slice(0, 3).map(x => x.n), total: D.n, sum: y.sheets[0].sections[0].rows.slice(0, 3).map(x => x.slice(0, 3)), caps: y.sheets[1].sections.map(x => x.t).slice(0, 2), cats: d.sheets[0].sections[0].viz[0].cats.slice(0, 3),
         s1: d.sheets[0].sections[0].rows.slice(0, 2).map(x => x.slice(0, 2)), months: [...document.getElementById('sr-month').options].map(o => o.text).filter(t => /Jan 2026/.test(t)), dl: [...document.getElementById('sr-dl-month').options].map(o => o.text).slice(-2),
         rows: mo.sheets[0].rows.filter(x => typeof x[0] === 'number').map(x => [x[1], x[6], x[9]]), jan: [ser[0].fo, ser[0].mgo, ser[0].live], fy: [k.totalV, D.totalV], bdn: ['10396', '10397'].map(q => _bdnSearch(q).length) }; });
     check('S4 a historical month whose recorded deliveries add up to its total is no longer marked "*": the month is counted and listed like any other', JSON.stringify(r.seed) === JSON.stringify([false, true, true, true, true, true, true, false, false, false, false, false]) && JSON.stringify(r.n) === '[2,0,0]' && r.total === 40 &&
@@ -239,6 +252,9 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
       JSON.stringify(r.s1) === JSON.stringify([['January', 2], ['February *', null]]), r);
     check('S4 that month shows in Saved Records and the downloads with its deliveries; the totals stay the historical figures; a delivery with two BDN numbers is found by either', r.months.length === 1 && /archived \(2\)/.test(r.months[0]) && r.dl[1] === 'January 2026' &&
       JSON.stringify(r.rows) === JSON.stringify([['04 Jan 2026', 19805.705, '10380'], ['09 Jan 2026', 6000, '10396 / 10397']]) && JSON.stringify(r.jan) === '[25805.705,2872.832,false]' && r.fy[0] === r.fy[1] && JSON.stringify(r.bdn) === '[1,1]', r);
+    check('S4 Reports & Analytics: the number of deliveries and the average per delivery stay blank while a historical month is a total only, and show for the whole year once every month has its deliveries recorded — the quantities do not change',
+      r.k0[0] === null && r.k0[1] === 2027 && r.full.tiles0[0] === '—' && /Counted from January 2027/.test(r.full.tiles0[1]) && r.full.tiles0[2] === '—' &&
+      r.full.ops === r.full.rows && r.full.ops > 14 && r.full.tiles1[0] === String(r.full.ops) && /Completed deliveries/.test(r.full.tiles1[1]) && /MT/.test(r.full.tiles1[2]) && r.full.avg === r.full.tot && r.full.same && r.full.seedLeft === 0, { k0: r.k0, full: r.full });
   });
 
   await browser.close();

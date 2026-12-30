@@ -12,8 +12,7 @@
    already holds — nothing is typed in for it. Volumes per month (the
    Bunker Quantity series, historical months included), deliveries, ports,
    barges, laycan performance and disputes (Delivery Log), nominated vs
-   actual, vessels, agents, cargo loaded and loading deals, and how
-   complete the records are.
+   actual, vessels, agents, cargo loaded and loading deals.
 
    Both are described as a "document" (title, tiles, notes, sections of
    rows) and drawn by one PDF writer and one Excel writer below.
@@ -316,16 +315,6 @@ function _ypData(yr) {
     const st = _dealStats(d);
     return { supplier: String(d.supplier || '—').replace(/\s+/g, ' ').trim(), ref: d.ref || '', month: _dealMonthStr(_dealMonth(d)) || '', grade: _dealGrade(d), bought: st.bought, lifted: st.lifted, left: st.remaining, status: d.status === 'closed' ? 'Closed' : 'Open' };
   }).sort(function(a, b) { return a.supplier.localeCompare(b.supplier) || a.month.localeCompare(b.month); });
-  // 11. how complete the records are
-  const miss = function(fn) { return recs.filter(fn).length; };
-  D.complete = [
-    ['BDN number', miss(function(r) { return (_recActQty(r, 'v') > 0 && !String(r.bdnV || '').trim()) || (_recActQty(r, 'm') > 0 && !String(r.bdnM || '').trim()); })],
-    ['BDN date', miss(function(r) { return (_recActQty(r, 'v') > 0 && !_bdnYmd(r.bdnDateV)) || (_recActQty(r, 'm') > 0 && !_bdnYmd(r.bdnDateM)); })],
-    ['Deal done date', miss(function(r) { return !(typeof _recDealDate === 'function' && _recDealDate(r)); })],
-    ['Agent', D.noAgent],
-    ['Barge', miss(function(r) { return _resolveRecordBargeName(r) === 'Unassigned'; })],
-    ['Port', miss(function(r) { return !_supPort(r); })],
-  ];
   return D;
 }
 function _ypHighlights(D) {
@@ -410,9 +399,6 @@ function _ypDoc(yr) {
       { t: 'Lifted %', w: 0.17, x: 10, r: 1, bar: 1, track: 1 }, { t: 'Status', w: 0.07, x: 10 }],
     rows: D.deals.map(function(d) { return [d.supplier, [d.ref, d.month].filter(Boolean).join(' · '), d.grade, d.bought, d.lifted, d.left, _yrPct(d.lifted, d.bought), d.status]; }), empty: 'No loading deal dated ' + yr + '.',
     totals: D.deals.length ? ['Total', '', '', _yrR3(D.deals.reduce(function(a, d) { return a + d.bought; }, 0)), _yrR3(D.deals.reduce(function(a, d) { return a + d.lifted; }, 0)), _yrR3(D.deals.reduce(function(a, d) { return a + d.left; }, 0)), '', ''] : null }));
-  S.push(sec({ t: '14. How complete the records are',
-    cols: [{ t: 'Detail', w: 0.3, x: 26, b: 1 }, { t: 'Deliveries without it', w: 0.24, x: 20, k: 'int' }, { t: 'Complete', w: 0.46, x: 12, r: 1, bar: 1, track: 1 }],
-    rows: D.n ? D.complete.map(function(x) { return [x[0], x[1], _yrPct(D.n - x[1], D.n)]; }) : [], empty: 'No delivery recorded.' }));
   const period = D.current ? '1 January to ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ' (year to date)' : 'January to December ' + yr;
   return { D: D, title: 'Yearly performance report — ' + yr, period: period, sub: D.label + ' · ' + period + ' · Generated ' + D.generated, file: 'FLOW_Yearly_Performance_' + yr, footer: 'FLOW · Yearly performance report · ' + yr,
     tiles: [{ l: 'Total MT', v: _mtStr(D.total), c: P.navy, lt: P.panel }, { l: 'VLSFO MT', v: _mtStr(D.totalV), c: P.navy, lt: P.panel }, { l: 'LSMGO MT', v: _mtStr(D.totalM), c: P.navy, lt: P.panel },

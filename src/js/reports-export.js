@@ -25,7 +25,7 @@ async function downloadAnalyticsReport() {
 
     // The same figures as the Reports & Analytics tiles and the Bunker Quantity chart:
     // the current FY from January (_fyKpis). The number of deliveries and the average are
-    // blank for a year with historical months (FY26) and count from January 2027.
+    // blank while a historical month is a total only (see _fyKpis).
     const k = _fyKpis();
     const totalV = k.totalV, totalM = k.totalM;
     const opsTxt = k.ops === null ? '—' : String(k.ops);
