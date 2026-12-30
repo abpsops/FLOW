@@ -46,6 +46,20 @@
     </div>
   </div>
 
+  <!-- Yearly performance report -->
+  <div class="yp-card" id="yp-card">
+    <div class="yp-text">
+      <div class="yp-title">Yearly performance report</div>
+      <div class="yp-sub">Built automatically from FLOW's records: quantities month by month, deliveries, ports, barges, laycan performance and disputes, nominated vs actual, vessels, agents, cargo loaded, loading deals and record completeness.</div>
+      <div class="yp-summary" id="yp-summary"></div>
+    </div>
+    <div class="yp-actions">
+      <select id="yp-year" aria-label="Year of the performance report" onchange="_ypRefresh()"></select>
+      <button class="btn btn-primary btn-sm" id="yp-pdf-btn" onclick="ypDownload('pdf',this)">Download PDF</button>
+      <button class="btn btn-secondary btn-sm" id="yp-xlsx-btn" onclick="ypDownload('xlsx',this)">Download Excel</button>
+    </div>
+  </div>
+
   <!-- Charts row 1 -->
   <div class="charts-2col">
     <div class="chart-card">

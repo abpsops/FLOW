@@ -81,6 +81,7 @@ function _srMonths() {
 function _srChecklistBtn(src, id) {
   return `<button class="btn-ghost sr-bc-btn" style="font-size:11px;padding:5px 12px" onclick="openBunkerChecklist('${escJs(src)}','${escJs(id)}')" title="Checklist for Bunker Supply — tick the documents, download as PDF or print">📋 Checklist</button>`;
 }
+let _srDlKey = 'live';
 function renderSavedRecords() {
   const el = document.getElementById('saved-records-list'); if (!el) return;
   const sel = document.getElementById('sr-month'), months = _srMonths();
@@ -88,6 +89,8 @@ function renderSavedRecords() {
   if (!months.some(m => m.key === key)) key = 'live';
   if (sel) { sel.innerHTML = months.map(m => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join(''); sel.value = key; }
   const note = document.getElementById('sr-archived-note'); if (note) note.hidden = key === 'live';
+  // the download bar's month follows this list when an archived month is picked here
+  if (typeof _srDlFill === 'function') { const p = key === 'live' ? null : key.split('|'); _srDlFill(p && _srDlKey !== key ? p[0] + '-' + String(MO.indexOf(p[1]) + 1).padStart(2, '0') : ''); _srDlKey = key; }
   if (key !== 'live') {
     const p = key.split('|'), arch = _archives[p[0]][p[1]], srMapA = _bargeColorMap();
     const recs = (arch.records || []).slice().sort((a, b) => new Date(a.supplyDate) - new Date(b.supplyDate));
