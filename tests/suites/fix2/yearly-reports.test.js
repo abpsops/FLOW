@@ -8,7 +8,10 @@
      file has a summary sheet and a supplies sheet
    • a pending (not completed) record is left out; downloading writes nothing to the cloud
    • Reports & Analytics has a "Yearly performance report" card: year picker, one-line summary,
-     Download PDF / Download Excel — 14 sections built from FLOW's own records (quantities per
+     Download PDF / Download Excel. The PDF is a designed report — cover, executive summary,
+     charts (columns per month, grade split, laycan columns, nominated against actual), tables
+     with share / progress bars, one colour scheme, running header and page numbers. Both hold
+     the same 14 sections built from FLOW's own records (quantities per
      month, deliveries, ports, anchorages, barges, laycan performance and disputes, nominated
      vs actual, vessels, agents, cargo loaded by month / supplier / terminal, loading deals,
      record completeness) with highlights on top
@@ -171,12 +174,23 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
       pdf && { name: pdf.name, box: pdf.box, pages: pdf.pages, missing: titles.filter(t => !t.test(plain)).map(String) });
     check('S2 the PDF opens with the tiles and the highlights, and carries the figures', pdfHas(pdf, 'TOTAL MT') && pdfHas(pdf, 'ON TIME') && pdfHas(pdf, '80%') && pdfHas(pdf, 'DELIVERIES') && pdfHas(pdf, '38') && /Busiest month: February/.test(plain) && /of 35 logged deliveries were on time/.test(plain) &&
       pdfHas(pdf, 'January *') && pdfHas(pdf, '25,805.705') && pdfHas(pdf, 'Khor Fakkan') && pdfHas(pdf, 'FNSA 10') && pdfHas(pdf, 'ARAMCO') && pdfHas(pdf, '3,003') && pdfHas(pdf, 'Deal done date') && /year to date/.test(plain), (plain.match(/\(([^()]{2,70})\) Tj/g) || []).slice(0, 16));
+    // the PDF is a designed report: a cover, an executive summary, charts in the sections, a running header and page numbers
+    const look = await A.page.evaluate(() => { const d = _ypDoc(2026), S = d.sheets[0].sections; return { viz: S.map(x => (x.viz || []).map(v => v.type).join('+')), colours: [...new Set(S.map(x => x.c.join(',')))], bars: S.map(x => x.cols.filter(c => c.bar).map(c => c.t).join('+')),
+      months: S[0].viz[0].cats, v: S[0].viz[0].series.map(x => [x.name, x.vals.length, x.vals[0]]), lay: S[5].viz[1].series.map(x => [x.name, x.vals]), mix: S[1].viz[1].parts.map(x => [x.l, x.n]) }; });
+    check('S2 the PDF has a cover (title, year, period, four headline figures) and an executive summary with the key findings', /\(Yearly Performance\) Tj/.test(plain) && /\(Bunker Planning System\) Tj/.test(plain) && /\(FY26 .* YEAR TO DATE\) Tj/.test(plain) && pdfHas(pdf, 'DELIVERED') && pdfHas(pdf, 'CARGO LOADED') && pdfHas(pdf, '10,595 MT') &&
+      pdfHas(pdf, 'Executive summary') && pdfHas(pdf, 'Key findings') && pdf.pages >= 5, { pages: pdf.pages });
+    check('S2 the sections carry charts: quantity per month (VLSFO / LSMGO columns), deliveries (figures, grade split, per month), laycan (figures and columns), nominated against actual, cargo loaded per month', JSON.stringify(look.viz) === JSON.stringify(['cols', 'cards+seg+cols', '', '', '', 'cards+cols', 'pairs', '', '', 'cols', '', '', '', '']) &&
+      JSON.stringify(look.months) === JSON.stringify(['Jan*', 'Feb*', 'Mar*', 'Apr*', 'May*', 'Jun*', 'Jul*', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']) && JSON.stringify(look.v) === JSON.stringify([['VLSFO', 12, 25805.705], ['LSMGO', 12, 2872.832]]) &&
+      JSON.stringify(look.lay) === JSON.stringify([['Within laycan', [3, 3, 5, 6, 6]], ['Before laycan', [1, 1, 1, 1, 1]], ['After laycan', [1, 1, 2, 2, 1]]]) && JSON.stringify(look.mix) === JSON.stringify([['VLSFO only', 21], ['Both grades', 17], ['LSMGO only', 0]]) &&
+      pdfHas(pdf, 'Grades per delivery') && pdfHas(pdf, 'Deliveries per month') && pdfHas(pdf, 'Logged deliveries per month') && pdfHas(pdf, 'Nominated') && pdfHas(pdf, 'Jan*') && pdfHas(pdf, '30K'), look);
+    check('S2 one colour scheme throughout, shares and progress drawn as bars in the tables, and every page after the cover numbered', look.colours.length === 1 && JSON.stringify(look.bars) === JSON.stringify(['Share', '', 'Share', 'Share', 'Share', '', '', 'Share', 'Share', 'Share', 'Share', 'Share', 'Lifted %', 'Complete']) &&
+      new RegExp('\\(Page 2 of ' + pdf.pages + '\\) Tj').test(plain) && new RegExp('\\(Page ' + pdf.pages + ' of ' + pdf.pages + '\\) Tj').test(plain) && !/\(Page 1 of/.test(plain) && /\(Yearly performance report 2026\) Tj/.test(plain), { colours: look.colours, bars: look.bars });
     const xl = await A.page.evaluate(() => __grab(() => ypDownload('xlsx', null)));
     const xr = xl && xl.sheets[0] ? xl.sheets[0].rows : [];
     const cap = xr.map(r => r[0]).filter(v => /^\d+\. /.test(String(v)));
     check('S2 Download Excel: one sheet with the same 14 sections, the tiles and the highlights', xl && xl.name === 'FLOW_Yearly_Performance_2026.xlsx' && xl.sheets.length === 1 && xl.sheets[0].name === 'Performance 2026' && cap.length === 14 && cap[0] === '1. Quantity delivered, month by month' && cap[13] === '14. How complete the records are' &&
       xr.some(r => /^Total MT: .* ·   On time: 80%$/.test(r[0])) && xr.some(r => /Busiest month: February/.test(r[0])) && xr.some(r => r[0] === 'January *' && r[1] === '—' && r[2] === 25805.705) && xr.some(r => r[0] === 'Total 2026' && r[1] === 38) &&
-      xr.some(r => r[0] === 'ARAMCO' && r[5] === 3003 && r[6] === 'Open') && xr.some(r => r[0] === 'Deal done date' && r[1] === 37), { name: xl && xl.name, cap, rows: xr.slice(0, 6) });
+      xr.some(r => r[0] === 'ARAMCO' && r[5] === 3003 && r[6] === '75%' && r[7] === 'Open') && xr.some(r => r[0] === 'Deal done date' && r[1] === 37), { name: xl && xl.name, cap, rows: xr.slice(0, 6) });
     await A.page.evaluate(() => _waitForSaveIdle());
     check('S2 the report writes nothing to the cloud and raises no message', U.writes(db, 'user-operator').length === before && (await A.page.evaluate(() => __alerts.length)) === 0, { before, after: U.writes(db, 'user-operator').length });
   });
@@ -190,6 +204,9 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
         dlM: [...document.getElementById('sr-dl-month').options].map(o => o.text).slice(0, 3), dlMv: document.getElementById('sr-dl-month').value, dlY: [...document.getElementById('sr-dl-year').options].map(o => o.text), dlYv: document.getElementById('sr-dl-year').value }; });
     check('S3 in 2027 both years are offered, the new one picked: all its months are live (no *), counted from January, compared with 2026', JSON.stringify(r.years) === '["2027","2026"]' && r.y === '2027' && /^FY27: .* · 2 deliveries recorded/.test(r.sumNow) && r.n27 === 2 && r.seed27 === false &&
       JSON.stringify(r.m1) === '["January","February"]' && !r.note27 && /year to date/.test(r.sub27) && r.lines27.some(t => /^Down [\d.]+% on 2026 /.test(t)), r);
+    const early = await A.page.evaluate(async () => { showPage('reports'); const sel = document.getElementById('yp-year'); sel.value = '2027'; sel.dispatchEvent(new Event('change')); const a = await __grab(() => ypDownload('pdf', null));
+      sel.value = '2026'; sel.dispatchEvent(new Event('change')); const b = await __grab(() => ypDownload('pdf', null)); showPage('records'); return { a: a && [a.name, a.pages, /\(FY27 .* YEAR TO DATE\) Tj/.test(a.txt), /\(Feb\) Tj/.test(a.txt)], b: b && [b.name, b.pages, /\(FY26 .* FULL YEAR\) Tj/.test(b.txt), /\(January to December 2026\) Tj/.test(b.txt)] }; });
+    check('S3 the PDF of a year that has only just begun still draws (few months, few deliveries); the earlier year\'s cover says full year', early.a && early.a[0] === 'FLOW_Yearly_Performance_2027.pdf' && early.a[1] >= 3 && early.a[2] && early.a[3] && early.b && early.b[0] === 'FLOW_Yearly_Performance_2026.pdf' && early.b[2] && early.b[3], early);
     check('S3 2026 is then a full-year report (January to December 2026)', /^FY26: .* · 38 deliveries recorded/.test(r.sum26) && /January to December 2026/.test(r.sub26) && !/year to date/.test(r.sub26), { sum26: r.sum26, sub26: r.sub26 });
     check('S3 the Saved Records download bar follows: this month and this year picked, the earlier ones still listed', JSON.stringify(r.dlM) === JSON.stringify(['February 2027', 'January 2027', 'December 2026']) && r.dlMv === '2027-02' && JSON.stringify(r.dlY) === '["2027","2026"]' && r.dlYv === '2027', { dlM: r.dlM, dlMv: r.dlMv, dlY: r.dlY, dlYv: r.dlYv });
   });
