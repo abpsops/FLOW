@@ -17,6 +17,15 @@
   </div>
   <div id="saved-records-panel" style="background:var(--surface);box-shadow:var(--sh-in-xs);border-radius:var(--radius);padding:1.25rem 1.5rem;box-shadow:var(--sh-sm)">
     <div class="sr-month-row"><label for="sr-month" style="font-size:12px;font-weight:700;color:var(--sub)">Month</label><select id="sr-month" onchange="renderSavedRecords()"></select><span id="sr-archived-note" class="sr-archived-note" hidden>Archived month — view only (it is in that month's Monthly Report)</span></div>
+    <div class="sr-dl-row" id="sr-dl-row">
+      <span class="sr-dl-label">Download supplies</span>
+      <span class="sr-dl-group"><select id="sr-dl-month" aria-label="Month to download" title="Every completed supply of this month"></select>
+        <button class="btn btn-secondary btn-sm" id="sr-dl-month-xlsx" onclick="srDownload('month','xlsx',this)" title="Every completed supply of the month, as an Excel file">Month Excel</button>
+        <button class="btn btn-secondary btn-sm" id="sr-dl-month-pdf" onclick="srDownload('month','pdf',this)" title="Every completed supply of the month, as a PDF">Month PDF</button></span>
+      <span class="sr-dl-group"><select id="sr-dl-year" aria-label="Year to download" title="Every completed supply of this year, month by month"></select>
+        <button class="btn btn-secondary btn-sm" id="sr-dl-year-xlsx" onclick="srDownload('year','xlsx',this)" title="Every completed supply of the year, month by month, as an Excel file">Year Excel</button>
+        <button class="btn btn-secondary btn-sm" id="sr-dl-year-pdf" onclick="srDownload('year','pdf',this)" title="Every completed supply of the year, month by month, as a PDF">Year PDF</button></span>
+    </div>
     <div id="saved-records-list"></div>
   </div>
 </div>

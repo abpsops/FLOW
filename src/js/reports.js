@@ -49,6 +49,7 @@ function refreshReports() {
   }
 
   renderReportCharts(records);
+  if (typeof _ypRefresh === 'function') _ypRefresh();
 }
 
 // Resolve the actual barge name for a saved supply record. Records normally
