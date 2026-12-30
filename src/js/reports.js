@@ -9,8 +9,8 @@ function refreshReports() {
   // KPIs: the current FY, from the same series as the Bunker Quantity chart below (_fyKpis)
   // — January onward, so both show one number. They used to add up the saved records only,
   // which left out the historical months the chart carries. The number of deliveries and the
-  // average per delivery stay blank for a year that has historical months (FY26); they count
-  // from January of the first year FLOW tracked in full (2027).
+  // average per delivery stay blank while a historical month is a total only; they show once
+  // every month of the year has its deliveries recorded.
   const k = _fyKpis();
   const mt = v => v === null ? '—' : fmtMT(v) + ' MT';
   safeSet('rep-total-vlsfo', fmtMT(k.totalV)+' MT');

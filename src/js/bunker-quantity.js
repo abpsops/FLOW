@@ -184,18 +184,30 @@ function getMonthlyQuantitySeries(year) {
   return out;
 }
 
+// A historical month (its quantity is an entered total) counts as itemised when its deliveries are
+// recorded after all, i.e. they add up to that total.
+function _fyMonthItemised(year, m) {
+  const seed = FY_SEED_BY_YEAR[year], q = seed && m < seed.liveFrom && seed.months[m];
+  if (!q) return true; // not a historical month
+  const rows = (typeof getMonthlyRows === 'function') ? getMonthlyRows(m, year) : [];
+  if (!rows.length) return false;
+  const fo = rows.reduce((s, r) => s + (r.vQ || 0), 0), mgo = rows.reduce((s, r) => s + (r.mQ || 0), 0);
+  return Math.abs(fo - q.fo) <= 0.5 && Math.abs(mgo - q.mgo) <= 0.5;
+}
+
 // The figures of the Reports & Analytics tiles and of the Download Analytics header: the
 // current FY's totals from the SAME series as the Bunker Quantity chart (January onward,
 // the historical months included), so the tiles and the chart always show one number.
-// The number of deliveries is counted only for a year FLOW tracked from January — FY26 has
-// historical months with quantities but no delivery records, so its count (and the average
-// per delivery) stays blank; from 1 Jan 2027 the count is that year's deliveries.
+// The number of deliveries (and the average per delivery) is shown only when every month of
+// the year has its deliveries in FLOW: a year with a historical month that is a total only
+// stays blank and counts from the next January; once the deliveries of those months are
+// recorded too (they add up to the totals), the year is counted in full.
 function _fyKpis(year) {
   year = year || _currentFY();
   const series = getMonthlyQuantitySeries(year);
   const totalV = series.reduce((s, m) => s + m.fo, 0), totalM = series.reduce((s, m) => s + m.mgo, 0);
   let ops = null;
-  if (!FY_SEED_BY_YEAR[year]) {
+  if (series.every((q, m) => _fyMonthItemised(year, m))) {
     ops = 0;
     for (let m = 0; m < 12; m++) ops += (typeof getMonthlyRows === 'function' ? getMonthlyRows(m, year) : []).length;
   }

@@ -4134,7 +4134,7 @@ function flowWelcomeGo(pageId) {
   <div class="yp-card" id="yp-card">
     <div class="yp-text">
       <div class="yp-title">Yearly performance report</div>
-      <div class="yp-sub">Built automatically from FLOW's records: quantities month by month, deliveries, ports, barges, laycan performance and disputes, nominated vs actual, vessels, agents, cargo loaded, loading deals and record completeness.</div>
+      <div class="yp-sub">Built automatically from FLOW's records: quantities month by month, deliveries, ports, barges, laycan performance and disputes, nominated vs actual, vessels, agents, cargo loaded and loading deals.</div>
       <div class="yp-summary" id="yp-summary"></div>
     </div>
     <div class="yp-actions">
@@ -6396,8 +6396,8 @@ function refreshReports() {
   // KPIs: the current FY, from the same series as the Bunker Quantity chart below (_fyKpis)
   // — January onward, so both show one number. They used to add up the saved records only,
   // which left out the historical months the chart carries. The number of deliveries and the
-  // average per delivery stay blank for a year that has historical months (FY26); they count
-  // from January of the first year FLOW tracked in full (2027).
+  // average per delivery stay blank while a historical month is a total only; they show once
+  // every month of the year has its deliveries recorded.
   const k = _fyKpis();
   const mt = v => v === null ? '—' : fmtMT(v) + ' MT';
   safeSet('rep-total-vlsfo', fmtMT(k.totalV)+' MT');
@@ -11809,8 +11809,7 @@ async function loadingMonthReportPdf(btn) {
    already holds — nothing is typed in for it. Volumes per month (the
    Bunker Quantity series, historical months included), deliveries, ports,
    barges, laycan performance and disputes (Delivery Log), nominated vs
-   actual, vessels, agents, cargo loaded and loading deals, and how
-   complete the records are.
+   actual, vessels, agents, cargo loaded and loading deals.
 
    Both are described as a "document" (title, tiles, notes, sections of
    rows) and drawn by one PDF writer and one Excel writer below.
@@ -11839,32 +11838,34 @@ function _repDocCell(col, v) {
   if (col.k === 'int') return v === null || v === undefined || v === '' ? '—' : String(v);
   return v === null || v === undefined || v === '' ? '—' : String(v);
 }
+// A list document (the supply downloads) in the report look: a navy title band, figure cards, then
+// each section under its heading as a quiet table; a running header and page numbers.
 async function _repDocPdf(doc) {
   const jsPDF = await _loadJsPDF();
   const pdf = new jsPDF({ orientation: doc.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
-  const k = _repPdfKit(pdf), tw = k.tw;
-  k.band(doc.title, doc.sub);
-  if (doc.tiles && doc.tiles.length) k.tiles(doc.tiles);
-  if (doc.lines && doc.lines.length) {
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5);
-    doc.lines.forEach(function(t) {
-      const ls = pdf.splitTextToSize(String(t), tw - 6);
-      k.room(ls.length * 4.6 + 1.5);
-      k.fill(_REP.azure); pdf.rect(k.M, k.y + 0.6, 1.4, 1.4, 'F');
-      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); k.ink(_REP.ink); pdf.text(ls, k.M + 4, k.y + 2.3, { lineHeightFactor: 1.25 });
-      k.y += ls.length * 4.6 + 1.2;
-    });
-    k.y += 4;
-  }
+  const K = _ypKit(pdf, 14, 23, 17), C = _YP, W = K.W, H = K.H, M = K.M, tw = K.tw;
+  K.fill(C.navy); pdf.rect(0, 0, W, 25, 'F'); K.fill(C.blue); pdf.rect(0, 25, W, 1.4, 'F');
+  K.font(1, 15); K.fit(doc.title, tw - 30, 15, 10); K.ink(C.white); pdf.text(doc.title, M, 12.2);
+  K.font(0, 8.5); K.ink(C.coverSub); pdf.text(doc.sub, M, 18.8, { maxWidth: tw - 30 });
+  K.font(1, 12); K.ink(C.white); pdf.text('FLOW', W - M, 12.2, { align: 'right' });
+  K.font(0, 7); K.ink(C.coverSub); pdf.text('Bunker Planning System', W - M, 16.6, { align: 'right' });
+  K.y = 33;
+  if (doc.tiles && doc.tiles.length) K.cards({ list: doc.tiles });
   doc.sheets.forEach(function(sh) {
-    sh.sections.forEach(function(s) {
-      const cols = s.cols.map(function(c) { return { t: c.t, w: tw * c.w, r: c.k === 'mt' || c.k === 'int' || c.r ? 1 : 0, b: c.b ? 1 : 0, g: c.g ? 1 : 0 }; });
-      const txt = function(row) { return row.map(function(v, i) { return _repDocCell(s.cols[i], v); }); };
-      k.table(s.t, s.c, s.lt, cols, s.rows.map(txt), s.empty || 'None.', s.totals ? s.totals.map(function(v, i) { return v === '' ? '' : _repDocCell(s.cols[i], v); }) : null);
-      if (s.note) { k.y -= 3; k.room(8); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); k.ink(_REP.amber); const nl = pdf.splitTextToSize(s.note, tw); pdf.text(nl, k.M, k.y + 3); k.y += nl.length * 3.6 + 5; }
-    });
+    sh.sections.forEach(function(s) { K.heading(s.t, 30); K.table(s); if (s.note) K.note(s.note); });
   });
-  k.footer(doc.footer);
+  const pages = pdf.internal.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    pdf.setPage(i);
+    K.font(0, 8); K.ink(C.muted); K.stroke(C.line, 0.2);
+    if (i > 1) {
+      K.font(1, 8.5); K.ink(C.navy); pdf.text('FLOW', M, 12);
+      const fx = M + pdf.getTextWidth('FLOW') + 2.5;
+      K.font(0, 8); K.ink(C.muted); pdf.text(doc.title, fx, 12); pdf.line(M, 15.5, W - M, 15.5);
+    }
+    pdf.line(M, H - 11.5, W - M, H - 11.5);
+    pdf.text(doc.footer, M, H - 7.2); pdf.text('Page ' + i + ' of ' + pages, W - M, H - 7.2, { align: 'right' });
+  }
   await _flowSaveOrShareBlob(pdf.output('blob'), doc.file + '.pdf');
 }
 async function _repDocExcel(doc) {
@@ -11897,7 +11898,7 @@ async function _repDocExcel(doc) {
         const r = k.line(s.totals.map(function(v, i) { return v === '' ? '' : cell(v, i); }), 1, { bold: true, bg: s.lt });
         s.cols.forEach(function(c, i) { r.getCell(i + 1).alignment = { horizontal: c.k === 'mt' || c.k === 'int' || c.r ? 'right' : 'left', vertical: 'middle' }; });
       }
-      if (s.note) k.merge(s.note, { size: 9, color: { argb: _repArgb(_REP.amber) } });
+      if (s.note) k.merge(s.note, { size: 9, color: { argb: _repArgb(_REP.muted) } });
       k.gap();
     });
   });
@@ -11941,20 +11942,20 @@ function _supRow(r, i) {
     nom(r.vlsfoNom), actV > 0 ? actV : null, nom(r.mgoNom), actM > 0 ? actM : null,
     String(r.bdnV || '').trim(), String(r.bdnM || '').trim(), deal ? _dealDateStr(deal) : '', _supAgent(r), String(r.notes || '').trim()];
 }
-function _supSection(title, recs, c, lt, totalLabel) {
+function _supSection(title, recs, totalLabel) {
+  const c = _YP.navy, lt = _YP.panel;
   let v = 0, m = 0;
   recs.forEach(function(r) { v += _recActQty(r, 'v'); m += _recActQty(r, 'm'); });
   return { t: title, c: c, lt: lt, cols: _SUP_COLS, rows: recs.map(_supRow), empty: 'No completed supply.', v: v, m: m, n: recs.length,
     totals: ['', '', totalLabel || 'Total', '', '', '', _yrR3(v), '', _yrR3(m), '', '', '', '', ''] };
 }
 function _supTiles(n, v, m) {
-  return [{ l: 'Supplies', v: String(n), c: _REP.azure, lt: _REP.azureLt }, { l: 'VLSFO MT', v: _mtStr(v), c: _REP.fuelV, lt: _REP.fuelVLt },
-    { l: 'LSMGO MT', v: _mtStr(m), c: _REP.fuelM, lt: _REP.fuelMLt }, { l: 'Total MT', v: _mtStr(v + m), c: _REP.green, lt: _REP.greenLt }];
+  return [{ l: 'Supplies', v: String(n) }, { l: 'VLSFO MT', v: _mtStr(v) }, { l: 'LSMGO MT', v: _mtStr(m) }, { l: 'Total MT', v: _mtStr(v + m) }];
 }
 // One month: ym = 'YYYY-MM'.
 function _supMonthDoc(ym) {
   const yr = Number(ym.slice(0, 4)), mon = Number(ym.slice(5, 7)) - 1, label = _YR_MONTHS[mon] + ' ' + yr;
-  const s = _supSection('Supplies — ' + label, _supRecsOf(yr, mon), _REP.azure, _REP.azureLt);
+  const s = _supSection('Supplies — ' + label, _supRecsOf(yr, mon));
   return { title: 'Supply records — ' + label, sub: 'Completed supplies · Generated ' + fmt24(new Date()).replace(/\s{2,}/, ' '), file: 'FLOW_Supplies_' + ym, footer: 'FLOW · Supply records · ' + label,
     landscape: true, tiles: _supTiles(s.n, s.v, s.m), count: s.n, sheets: [{ name: 'Supplies ' + MO[mon] + ' ' + yr, sections: [s] }] };
 }
@@ -11962,7 +11963,6 @@ function _supMonthDoc(ym) {
 // series (historical months included), so the year total is the one FLOW shows everywhere.
 function _supYearDoc(yr) {
   const series = getMonthlyQuantitySeries(yr), seed = FY_SEED_BY_YEAR[yr];
-  const palette = [[_REP.azure, _REP.azureLt], [_REP.purple, _REP.purpleLt], [_REP.green, _REP.greenLt]];
   const secs = [], sum = [];
   let n = 0, anySeed = false;
   series.forEach(function(q, m) {
@@ -11971,15 +11971,15 @@ function _supYearDoc(yr) {
     if (!recs.length && !(q.fo + q.mgo > 0)) return; // a month with nothing
     sum.push([_YR_MONTHS[m] + (isSeed ? ' *' : ''), recs.length || (isSeed ? null : 0), q.fo, q.mgo, q.fo + q.mgo]);
     n += recs.length;
-    if (recs.length) { const p = palette[secs.length % palette.length]; secs.push(_supSection(_YR_MONTHS[m] + ' ' + yr + (isSeed ? ' *' : ''), recs, p[0], p[1], 'Total ' + _YR_MONTHS[m])); }
+    if (recs.length) secs.push(_supSection(_YR_MONTHS[m] + ' ' + yr + (isSeed ? ' *' : ''), recs, 'Total ' + _YR_MONTHS[m]));
   });
   const tv = series.reduce(function(a, q) { return a + q.fo; }, 0), tm = series.reduce(function(a, q) { return a + q.mgo; }, 0);
-  const summary = { t: 'Summary — ' + yr, c: _REP.navy, lt: _REP.zebra, note: anySeed && seed ? _YR_SEED_NOTE : '',
+  const summary = { t: 'Summary — ' + yr, c: _YP.navy, lt: _YP.panel, note: anySeed && seed ? _YR_SEED_NOTE : '',
     cols: [{ t: 'Month', w: 0.3, x: 18, b: 1 }, { t: 'Supplies', w: 0.16, x: 11, k: 'int' }, { t: 'VLSFO', w: 0.18, x: 16, k: 'mt' }, { t: 'LSMGO', w: 0.18, x: 16, k: 'mt' }, { t: 'Total', w: 0.18, x: 16, k: 'mt', b: 1 }],
     rows: sum, empty: 'No supply in ' + yr + '.', totals: ['Total ' + yr, n, _yrR3(tv), _yrR3(tm), _yrR3(tv + tm)] };
   return { title: 'Supply records — ' + yr, sub: 'Completed supplies, month by month · Generated ' + fmt24(new Date()).replace(/\s{2,}/, ' '), file: 'FLOW_Supplies_' + yr, footer: 'FLOW · Supply records · ' + yr,
     landscape: true, tiles: _supTiles(n, tv, tm), count: sum.length,
-    sheets: [{ name: 'Summary ' + yr, sections: [summary] }, { name: 'Supplies ' + yr, sections: secs.length ? secs : [_supSection('Supplies — ' + yr, [], _REP.azure, _REP.azureLt)] }] };
+    sheets: [{ name: 'Summary ' + yr, sections: [summary] }, { name: 'Supplies ' + yr, sections: secs.length ? secs : [_supSection('Supplies — ' + yr, [])] }] };
 }
 // The months ('YYYY-MM') and years that have a completed supply (a year with historical totals too), newest first.
 function _supPeriods() {
@@ -12112,16 +12112,6 @@ function _ypData(yr) {
     const st = _dealStats(d);
     return { supplier: String(d.supplier || '—').replace(/\s+/g, ' ').trim(), ref: d.ref || '', month: _dealMonthStr(_dealMonth(d)) || '', grade: _dealGrade(d), bought: st.bought, lifted: st.lifted, left: st.remaining, status: d.status === 'closed' ? 'Closed' : 'Open' };
   }).sort(function(a, b) { return a.supplier.localeCompare(b.supplier) || a.month.localeCompare(b.month); });
-  // 11. how complete the records are
-  const miss = function(fn) { return recs.filter(fn).length; };
-  D.complete = [
-    ['BDN number', miss(function(r) { return (_recActQty(r, 'v') > 0 && !String(r.bdnV || '').trim()) || (_recActQty(r, 'm') > 0 && !String(r.bdnM || '').trim()); })],
-    ['BDN date', miss(function(r) { return (_recActQty(r, 'v') > 0 && !_bdnYmd(r.bdnDateV)) || (_recActQty(r, 'm') > 0 && !_bdnYmd(r.bdnDateM)); })],
-    ['Deal done date', miss(function(r) { return !(typeof _recDealDate === 'function' && _recDealDate(r)); })],
-    ['Agent', D.noAgent],
-    ['Barge', miss(function(r) { return _resolveRecordBargeName(r) === 'Unassigned'; })],
-    ['Port', miss(function(r) { return !_supPort(r); })],
-  ];
   return D;
 }
 function _ypHighlights(D) {
@@ -12206,9 +12196,6 @@ function _ypDoc(yr) {
       { t: 'Lifted %', w: 0.17, x: 10, r: 1, bar: 1, track: 1 }, { t: 'Status', w: 0.07, x: 10 }],
     rows: D.deals.map(function(d) { return [d.supplier, [d.ref, d.month].filter(Boolean).join(' · '), d.grade, d.bought, d.lifted, d.left, _yrPct(d.lifted, d.bought), d.status]; }), empty: 'No loading deal dated ' + yr + '.',
     totals: D.deals.length ? ['Total', '', '', _yrR3(D.deals.reduce(function(a, d) { return a + d.bought; }, 0)), _yrR3(D.deals.reduce(function(a, d) { return a + d.lifted; }, 0)), _yrR3(D.deals.reduce(function(a, d) { return a + d.left; }, 0)), '', ''] : null }));
-  S.push(sec({ t: '14. How complete the records are',
-    cols: [{ t: 'Detail', w: 0.3, x: 26, b: 1 }, { t: 'Deliveries without it', w: 0.24, x: 20, k: 'int' }, { t: 'Complete', w: 0.46, x: 12, r: 1, bar: 1, track: 1 }],
-    rows: D.n ? D.complete.map(function(x) { return [x[0], x[1], _yrPct(D.n - x[1], D.n)]; }) : [], empty: 'No delivery recorded.' }));
   const period = D.current ? '1 January to ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ' (year to date)' : 'January to December ' + yr;
   return { D: D, title: 'Yearly performance report — ' + yr, period: period, sub: D.label + ' · ' + period + ' · Generated ' + D.generated, file: 'FLOW_Yearly_Performance_' + yr, footer: 'FLOW · Yearly performance report · ' + yr,
     tiles: [{ l: 'Total MT', v: _mtStr(D.total), c: P.navy, lt: P.panel }, { l: 'VLSFO MT', v: _mtStr(D.totalV), c: P.navy, lt: P.panel }, { l: 'LSMGO MT', v: _mtStr(D.totalM), c: P.navy, lt: P.panel },
@@ -12218,17 +12205,167 @@ function _ypDoc(yr) {
 /* The yearly report as a designed PDF: a cover, an executive summary, then the numbered sections —
    each with its chart (columns, a split bar, paired bars) and a quiet table whose share / progress
    columns are drawn as bars. Everything is vector drawing, so it prints sharp. */
-async function _ypPdf(doc) {
-  const jsPDF = await _loadJsPDF();
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const D = doc.D, C = _YP, W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), M = 16, tw = W - 2 * M, TOP = 25, BOT = H - 19;
-  let y = TOP;
+/* The report look as building blocks on one jsPDF document: heading, figure cards, charts (columns,
+   a split bar, paired bars) and the quiet table whose share / progress columns are drawn as bars.
+   K.y is the next free line; room(h) starts a new page when h does not fit. */
+function _ypKit(pdf, M, TOP, bottom) {
+  const C = _YP, W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), tw = W - 2 * M, BOT = H - bottom;
+  const K = { W: W, H: H, M: M, tw: tw, TOP: TOP, y: TOP };
   const ink = function(c) { pdf.setTextColor(c[0], c[1], c[2]); }, fill = function(c) { pdf.setFillColor(c[0], c[1], c[2]); };
   const stroke = function(c, w) { pdf.setDrawColor(c[0], c[1], c[2]); pdf.setLineWidth(w || 0.2); };
   const font = function(bold, size) { pdf.setFont('helvetica', bold ? 'bold' : 'normal'); pdf.setFontSize(size); };
-  const room = function(h) { if (y + h > BOT) { pdf.addPage(); y = TOP; return true; } return false; };
+  const room = function(h) { if (K.y + h > BOT) { pdf.addPage(); K.y = TOP; return true; } return false; };
   const fit = function(text, maxW, size, min) { let fs = size; pdf.setFontSize(fs); while (fs > min && pdf.getTextWidth(text) > maxW) { fs -= 0.5; pdf.setFontSize(fs); } };
   const whole = function(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); };
+  const heading = function(title, need) {
+    if (K.y > TOP) K.y += 5;
+    room(need || 34);
+    font(1, 12.5); ink(C.navy); pdf.text(title, M, K.y + 4.6);
+    stroke(C.line, 0.2); pdf.line(M, K.y + 7.6, M + tw, K.y + 7.6); fill(C.blue); pdf.rect(M, K.y + 7.2, 14, 0.8, 'F');
+    K.y += 12.5;
+  };
+  const cards = function(v) {
+    const per = v.per || v.list.length, gap = 3, bw = (tw - gap * (per - 1)) / per, anyNote = v.list.some(function(t) { return t.n; }), h = anyNote ? 21.5 : 17.5;
+    for (let i = 0; i < v.list.length; i += per) {
+      room(h + 3);
+      v.list.slice(i, i + per).forEach(function(t, j) {
+        const x = M + j * (bw + gap);
+        fill(C.panel); pdf.roundedRect(x, K.y, bw, h, 1.6, 1.6, 'F');
+        font(1, 6.8); ink(C.sub); pdf.text(String(t.l).toUpperCase(), x + 3.5, K.y + 5.8);
+        font(1, 13); fit(String(t.v), bw - 7, 13, 8); ink(C.navy); pdf.text(String(t.v), x + 3.5, K.y + 12.8);
+        if (t.n) { font(0, 7.2); fit(String(t.n), bw - 7, 7.2, 5.5); ink(C.muted); pdf.text(String(t.n), x + 3.5, K.y + 17.8); }
+      });
+      K.y += h + 3;
+    }
+    K.y += 2;
+  };
+  const legend = function(items, unit) {
+    let x = M; font(0, 8);
+    items.forEach(function(it) { fill(it[1]); pdf.roundedRect(x, K.y + 0.4, 2.6, 2.6, 0.6, 0.6, 'F'); ink(C.sub); pdf.text(it[0], x + 3.9, K.y + 2.7); x += pdf.getTextWidth(it[0]) + 10; });
+    if (unit) { ink(C.muted); pdf.text(unit, M + tw, K.y + 2.7, { align: 'right' }); }
+    K.y += 6.5;
+  };
+  const nice = function(max, int) {
+    if (!(max > 0)) return { top: 1, step: 1 };
+    const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    let step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+    if (int) step = Math.max(1, Math.round(step));
+    return { top: Math.ceil(max / step - 1e-9) * step, step: step };
+  };
+  // columns, stacked when there is more than one series; the tallest column carries its value
+  const colsChart = function(v) {
+    const n = v.cats.length, h = v.h || 44, multi = v.series.length > 1;
+    const tot = v.cats.map(function(_, i) { return v.series.reduce(function(a, s) { return a + (Number(s.vals[i]) || 0); }, 0); });
+    const max = Math.max.apply(null, tot.concat([0]));
+    if (!n || !(max > 0)) return;
+    room(h + (v.title ? 6 : 0) + (multi || v.unit ? 6.5 : 0) + 16);
+    if (v.title) { font(1, 8.5); ink(C.ink); pdf.text(v.title, M, K.y + 3); K.y += 6.5; }
+    if (multi) legend(v.series.map(function(s) { return [s.name, s.c]; }), v.unit); else if (v.unit) { font(0, 8); ink(C.muted); pdf.text(v.unit, M + tw, K.y + 2.7, { align: 'right' }); K.y += 5; }
+    const sc = nice(max, v.int), axisW = 13, x0 = M + axisW, pw = tw - axisW, y0 = K.y + 5, yb = y0 + h;
+    const tick = function(val) { return sc.top >= 10000 ? (val ? (Math.round(val / 100) / 10) + 'K' : '0') : whole(val); };
+    font(0, 7); ink(C.muted);
+    for (let t = 0; t * sc.step <= sc.top + 1e-9; t++) {
+      const val = t * sc.step, yy = yb - val / sc.top * h;
+      if (t) { stroke(C.grid, 0.15); pdf.line(x0, yy, M + tw, yy); }
+      pdf.text(tick(val), x0 - 2, yy + 0.9, { align: 'right' });
+    }
+    const slot = pw / n, bw = Math.min(7, slot * 0.56), gap = 0.5, peak = tot.indexOf(max);
+    v.cats.forEach(function(cat, i) {
+      const x = x0 + slot * i + (slot - bw) / 2; let cum = 0;
+      const segs = v.series.map(function(s) { return { c: s.c, q: Number(s.vals[i]) || 0 }; }).filter(function(s) { return s.q > 0; });
+      segs.forEach(function(s, j) {
+        const top = yb - (cum + s.q) / sc.top * h, hh = s.q / sc.top * h - (j ? gap : 0), last = j === segs.length - 1;
+        cum += s.q;
+        if (hh <= 0.15) return;
+        fill(s.c);
+        if (last && hh > 1.6) { const r = Math.min(1.1, bw / 2); pdf.roundedRect(x, top, bw, hh, r, r, 'F'); pdf.rect(x, top + r, bw, hh - r, 'F'); } else pdf.rect(x, top, bw, hh, 'F');
+      });
+      font(0, 7.5); ink(C.sub); pdf.text(cat, x + bw / 2, yb + 4.6, { align: 'center' });
+      if (v.peak && i === peak) { font(1, 7.5); ink(C.ink); pdf.text(v.int ? String(tot[i]) : whole(tot[i]), x + bw / 2, yb - tot[i] / sc.top * h - 1.4, { align: 'center' }); }
+    });
+    stroke(C.axis, 0.3); pdf.line(x0, yb, M + tw, yb);
+    K.y = yb + 11;
+  };
+  // one whole split into parts: each block carries its share, the legend its name and count
+  const segBar = function(v) {
+    const total = v.parts.reduce(function(a, p) { return a + p.n; }, 0);
+    if (!total) return;
+    room(27);
+    font(1, 8.5); ink(C.ink); pdf.text(v.title, M, K.y + 3); K.y += 6;
+    const live = v.parts.filter(function(p) { return p.n > 0; }), gapW = 0.6, avail = tw - gapW * (live.length - 1);
+    let x = M;
+    live.forEach(function(p) {
+      const w = avail * p.n / total, t = _yrPct(p.n, total);
+      fill(p.c); pdf.roundedRect(x, K.y, w, 8, 1, 1, 'F');
+      font(1, 8); if (pdf.getTextWidth(t) + 4 < w) { ink(p.dark ? C.ink : C.white); pdf.text(t, x + 2, K.y + 5.3); }
+      x += w + gapW;
+    });
+    K.y += 11; x = M; font(0, 8);
+    v.parts.forEach(function(p) { const t = p.l + '  ' + p.n; fill(p.c); pdf.roundedRect(x, K.y - 0.2, 2.6, 2.6, 0.6, 0.6, 'F'); ink(C.sub); pdf.text(t, x + 3.9, K.y + 2.1); x += pdf.getTextWidth(t) + 10; });
+    K.y += 9;
+  };
+  // two bars per row on one scale (nominated against actual)
+  const pairs = function(v) {
+    const max = Math.max.apply(null, v.rows.map(function(r) { return Math.max(r.a, r.b); }).concat([0]));
+    if (!(max > 0)) return;
+    room(9 + v.rows.length * 13);
+    legend([[v.la, C.blueLt], [v.lb, C.blue]], 'MT');
+    const lw = 20, vw = 30, bw = tw - lw - vw;
+    v.rows.forEach(function(r) {
+      font(1, 9); ink(C.ink); pdf.text(r.name, M, K.y + 5.9);
+      [[r.a, C.blueLt], [r.b, C.blue]].forEach(function(q, i) {
+        const w = Math.max(0.9, bw * q[0] / max), yy = K.y + 0.8 + i * 4.5;
+        fill(q[1]); pdf.roundedRect(M + lw, yy, w, 3.5, 0.9, 0.9, 'F'); pdf.rect(M + lw, yy, Math.min(w, 0.9), 3.5, 'F');
+        font(0, 8); ink(C.body); pdf.text(_mtStr(q[0]), M + lw + w + 2, yy + 2.8);
+      });
+      K.y += 12.5;
+    });
+    K.y += 3;
+  };
+  const table = function(s) {
+    const cols = s.cols.map(function(c) { return { t: c.t, w: tw * c.w, r: (c.k === 'mt' || c.k === 'int' || c.r) && !c.bar, b: c.b, bar: c.bar, track: c.track }; });
+    const head = function() {
+      font(1, 6.8); ink(C.sub); let x = M;
+      cols.forEach(function(c) { pdf.text(c.t.toUpperCase(), c.r ? x + c.w - 1.5 : x + 1.5, K.y + 4.2, { align: c.r ? 'right' : 'left' }); x += c.w; });
+      stroke(C.navy, 0.35); pdf.line(M, K.y + 6.2, M + tw, K.y + 6.2); K.y += 6.2;
+    };
+    room(22); head();
+    if (!s.rows.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(8.8); ink(C.muted); pdf.text(s.empty || 'None.', M + 1.5, K.y + 5.2); K.y += 12; return; }
+    const cellText = function(ci, v) { return _repDocCell(s.cols[ci], v); };
+    const barMax = cols.map(function(c, ci) { return c.bar && !c.track ? Math.max.apply(null, s.rows.map(function(r) { return parseFloat(r[ci]) || 0; }).concat([0])) : 100; });
+    s.rows.forEach(function(row) {
+      const cells = cols.map(function(c, ci) { font(c.b, 8.6); return c.bar ? [cellText(ci, row[ci])] : pdf.splitTextToSize(cellText(ci, row[ci]), c.w - 3); });
+      const rh = 6.4 + (Math.max.apply(null, cells.map(function(l) { return l.length; })) - 1) * 3.7;
+      if (room(rh + 0.5)) head();
+      let x = M;
+      cols.forEach(function(c, ci) {
+        if (c.bar) {
+          const t = cells[ci][0], f = barMax[ci] > 0 ? Math.max(0, Math.min(1, (parseFloat(t) || 0) / barMax[ci])) : 0, bx = x + 2, bw = c.w - 3.5 - 13, by = K.y + 2.2;
+          if (c.track) { fill(C.track); pdf.roundedRect(bx, by, bw, 2.2, 1.1, 1.1, 'F'); }
+          if (f > 0) { const w = Math.max(bw * f, 1.1), r = Math.min(1.1, w / 2); fill(C.blue); pdf.roundedRect(bx, by, w, 2.2, r, r, 'F'); }
+          font(0, 8.2); ink(C.body); pdf.text(t, x + c.w - 1.5, K.y + 4.3, { align: 'right' });
+        } else { font(c.b, 8.6); ink(c.b ? C.ink : C.body); pdf.text(cells[ci], c.r ? x + c.w - 1.5 : x + 1.5, K.y + 4.3, { align: c.r ? 'right' : 'left', lineHeightFactor: 1.2 }); }
+        x += c.w;
+      });
+      stroke(C.line, 0.15); pdf.line(M, K.y + rh, M + tw, K.y + rh); K.y += rh;
+    });
+    if (s.totals) {
+      room(8);
+      fill(C.panel); pdf.rect(M, K.y, tw, 7, 'F'); stroke(C.navy, 0.35); pdf.line(M, K.y, M + tw, K.y);
+      let x = M; font(1, 8.6); ink(C.navy);
+      cols.forEach(function(c, ci) { const v = s.totals[ci]; if (v !== '') pdf.text(cellText(ci, v), c.r ? x + c.w - 1.5 : x + 1.5, K.y + 4.7, { align: c.r ? 'right' : 'left' }); x += c.w; });
+      K.y += 7;
+    }
+    K.y += 4;
+  };
+  const note = function(text) { room(7); font(0, 7.8); ink(C.muted); const nl = pdf.splitTextToSize(text, tw); pdf.text(nl, M, K.y + 1.5); K.y += nl.length * 3.5 + 3; };
+  return Object.assign(K, { ink: ink, fill: fill, stroke: stroke, font: font, room: room, fit: fit, whole: whole, heading: heading, cards: cards, cols: colsChart, seg: segBar, pairs: pairs, table: table, note: note });
+}
+async function _ypPdf(doc) {
+  const jsPDF = await _loadJsPDF();
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const K = _ypKit(pdf, 16, 25, 19), D = doc.D, C = _YP, W = K.W, H = K.H, M = K.M, tw = K.tw, TOP = K.TOP;
+  const ink = K.ink, fill = K.fill, stroke = K.stroke, font = K.font, room = K.room, fit = K.fit, whole = K.whole, heading = K.heading, cards = K.cards, table = K.table;
 
   // ── cover ──
   fill(C.navy); pdf.rect(0, 0, W, 186, 'F');
@@ -12253,173 +12390,30 @@ async function _ypPdf(doc) {
   });
   stroke(C.line, 0.2); pdf.line(M, H - 25, W - M, H - 25);
   font(0, 8); ink(C.muted); pdf.text('Prepared automatically from the records held in FLOW  ·  Generated ' + D.generated, M, H - 19.5);
-  pdf.addPage(); y = TOP;
-
-  // ── building blocks ──
-  const heading = function(title, need) {
-    if (y > TOP) y += 5;
-    room(need || 34);
-    font(1, 12.5); ink(C.navy); pdf.text(title, M, y + 4.6);
-    stroke(C.line, 0.2); pdf.line(M, y + 7.6, M + tw, y + 7.6); fill(C.blue); pdf.rect(M, y + 7.2, 14, 0.8, 'F');
-    y += 12.5;
-  };
-  const cards = function(v) {
-    const per = v.per || v.list.length, gap = 3, bw = (tw - gap * (per - 1)) / per, anyNote = v.list.some(function(t) { return t.n; }), h = anyNote ? 21.5 : 17.5;
-    for (let i = 0; i < v.list.length; i += per) {
-      room(h + 3);
-      v.list.slice(i, i + per).forEach(function(t, j) {
-        const x = M + j * (bw + gap);
-        fill(C.panel); pdf.roundedRect(x, y, bw, h, 1.6, 1.6, 'F');
-        font(1, 6.8); ink(C.sub); pdf.text(String(t.l).toUpperCase(), x + 3.5, y + 5.8);
-        font(1, 13); fit(String(t.v), bw - 7, 13, 8); ink(C.navy); pdf.text(String(t.v), x + 3.5, y + 12.8);
-        if (t.n) { font(0, 7.2); fit(String(t.n), bw - 7, 7.2, 5.5); ink(C.muted); pdf.text(String(t.n), x + 3.5, y + 17.8); }
-      });
-      y += h + 3;
-    }
-    y += 2;
-  };
-  const legend = function(items, unit) {
-    let x = M; font(0, 8);
-    items.forEach(function(it) { fill(it[1]); pdf.roundedRect(x, y + 0.4, 2.6, 2.6, 0.6, 0.6, 'F'); ink(C.sub); pdf.text(it[0], x + 3.9, y + 2.7); x += pdf.getTextWidth(it[0]) + 10; });
-    if (unit) { ink(C.muted); pdf.text(unit, M + tw, y + 2.7, { align: 'right' }); }
-    y += 6.5;
-  };
-  const nice = function(max, int) {
-    if (!(max > 0)) return { top: 1, step: 1 };
-    const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
-    let step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
-    if (int) step = Math.max(1, Math.round(step));
-    return { top: Math.ceil(max / step - 1e-9) * step, step: step };
-  };
-  // columns, stacked when there is more than one series; the tallest column carries its value
-  const colsChart = function(v) {
-    const n = v.cats.length, h = v.h || 44, multi = v.series.length > 1;
-    const tot = v.cats.map(function(_, i) { return v.series.reduce(function(a, s) { return a + (Number(s.vals[i]) || 0); }, 0); });
-    const max = Math.max.apply(null, tot.concat([0]));
-    if (!n || !(max > 0)) return;
-    room(h + (v.title ? 6 : 0) + (multi || v.unit ? 6.5 : 0) + 16);
-    if (v.title) { font(1, 8.5); ink(C.ink); pdf.text(v.title, M, y + 3); y += 6.5; }
-    if (multi) legend(v.series.map(function(s) { return [s.name, s.c]; }), v.unit); else if (v.unit) { font(0, 8); ink(C.muted); pdf.text(v.unit, M + tw, y + 2.7, { align: 'right' }); y += 5; }
-    const sc = nice(max, v.int), axisW = 13, x0 = M + axisW, pw = tw - axisW, y0 = y + 5, yb = y0 + h;
-    const tick = function(val) { return sc.top >= 10000 ? (val ? (Math.round(val / 100) / 10) + 'K' : '0') : whole(val); };
-    font(0, 7); ink(C.muted);
-    for (let t = 0; t * sc.step <= sc.top + 1e-9; t++) {
-      const val = t * sc.step, yy = yb - val / sc.top * h;
-      if (t) { stroke(C.grid, 0.15); pdf.line(x0, yy, M + tw, yy); }
-      pdf.text(tick(val), x0 - 2, yy + 0.9, { align: 'right' });
-    }
-    const slot = pw / n, bw = Math.min(7, slot * 0.56), gap = 0.5, peak = tot.indexOf(max);
-    v.cats.forEach(function(cat, i) {
-      const x = x0 + slot * i + (slot - bw) / 2; let cum = 0;
-      const segs = v.series.map(function(s) { return { c: s.c, q: Number(s.vals[i]) || 0 }; }).filter(function(s) { return s.q > 0; });
-      segs.forEach(function(s, j) {
-        const top = yb - (cum + s.q) / sc.top * h, hh = s.q / sc.top * h - (j ? gap : 0), last = j === segs.length - 1;
-        cum += s.q;
-        if (hh <= 0.15) return;
-        fill(s.c);
-        if (last && hh > 1.6) { const r = Math.min(1.1, bw / 2); pdf.roundedRect(x, top, bw, hh, r, r, 'F'); pdf.rect(x, top + r, bw, hh - r, 'F'); } else pdf.rect(x, top, bw, hh, 'F');
-      });
-      font(0, 7.5); ink(C.sub); pdf.text(cat, x + bw / 2, yb + 4.6, { align: 'center' });
-      if (v.peak && i === peak) { font(1, 7.5); ink(C.ink); pdf.text(v.int ? String(tot[i]) : whole(tot[i]), x + bw / 2, yb - tot[i] / sc.top * h - 1.4, { align: 'center' }); }
-    });
-    stroke(C.axis, 0.3); pdf.line(x0, yb, M + tw, yb);
-    y = yb + 11;
-  };
-  // one whole split into parts: each block carries its share, the legend its name and count
-  const segBar = function(v) {
-    const total = v.parts.reduce(function(a, p) { return a + p.n; }, 0);
-    if (!total) return;
-    room(27);
-    font(1, 8.5); ink(C.ink); pdf.text(v.title, M, y + 3); y += 6;
-    const live = v.parts.filter(function(p) { return p.n > 0; }), gapW = 0.6, avail = tw - gapW * (live.length - 1);
-    let x = M;
-    live.forEach(function(p) {
-      const w = avail * p.n / total, t = _yrPct(p.n, total);
-      fill(p.c); pdf.roundedRect(x, y, w, 8, 1, 1, 'F');
-      font(1, 8); if (pdf.getTextWidth(t) + 4 < w) { ink(p.dark ? C.ink : C.white); pdf.text(t, x + 2, y + 5.3); }
-      x += w + gapW;
-    });
-    y += 11; x = M; font(0, 8);
-    v.parts.forEach(function(p) { const t = p.l + '  ' + p.n; fill(p.c); pdf.roundedRect(x, y - 0.2, 2.6, 2.6, 0.6, 0.6, 'F'); ink(C.sub); pdf.text(t, x + 3.9, y + 2.1); x += pdf.getTextWidth(t) + 10; });
-    y += 9;
-  };
-  // two bars per row on one scale (nominated against actual)
-  const pairs = function(v) {
-    const max = Math.max.apply(null, v.rows.map(function(r) { return Math.max(r.a, r.b); }).concat([0]));
-    if (!(max > 0)) return;
-    room(9 + v.rows.length * 13);
-    legend([[v.la, C.blueLt], [v.lb, C.blue]], 'MT');
-    const lw = 20, vw = 30, bw = tw - lw - vw;
-    v.rows.forEach(function(r) {
-      font(1, 9); ink(C.ink); pdf.text(r.name, M, y + 5.9);
-      [[r.a, C.blueLt], [r.b, C.blue]].forEach(function(q, i) {
-        const w = Math.max(0.9, bw * q[0] / max), yy = y + 0.8 + i * 4.5;
-        fill(q[1]); pdf.roundedRect(M + lw, yy, w, 3.5, 0.9, 0.9, 'F'); pdf.rect(M + lw, yy, Math.min(w, 0.9), 3.5, 'F');
-        font(0, 8); ink(C.body); pdf.text(_mtStr(q[0]), M + lw + w + 2, yy + 2.8);
-      });
-      y += 12.5;
-    });
-    y += 3;
-  };
-  const table = function(s) {
-    const cols = s.cols.map(function(c) { return { t: c.t, w: tw * c.w, r: (c.k === 'mt' || c.k === 'int' || c.r) && !c.bar, b: c.b, bar: c.bar, track: c.track }; });
-    const head = function() {
-      font(1, 6.8); ink(C.sub); let x = M;
-      cols.forEach(function(c) { pdf.text(c.t.toUpperCase(), c.r ? x + c.w - 1.5 : x + 1.5, y + 4.2, { align: c.r ? 'right' : 'left' }); x += c.w; });
-      stroke(C.navy, 0.35); pdf.line(M, y + 6.2, M + tw, y + 6.2); y += 6.2;
-    };
-    room(22); head();
-    if (!s.rows.length) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(8.8); ink(C.muted); pdf.text(s.empty || 'None.', M + 1.5, y + 5.2); y += 12; return; }
-    const cellText = function(ci, v) { return _repDocCell(s.cols[ci], v); };
-    const barMax = cols.map(function(c, ci) { return c.bar && !c.track ? Math.max.apply(null, s.rows.map(function(r) { return parseFloat(r[ci]) || 0; }).concat([0])) : 100; });
-    s.rows.forEach(function(row) {
-      const cells = cols.map(function(c, ci) { font(c.b, 8.6); return c.bar ? [cellText(ci, row[ci])] : pdf.splitTextToSize(cellText(ci, row[ci]), c.w - 3); });
-      const rh = 6.4 + (Math.max.apply(null, cells.map(function(l) { return l.length; })) - 1) * 3.7;
-      if (room(rh + 0.5)) head();
-      let x = M;
-      cols.forEach(function(c, ci) {
-        if (c.bar) {
-          const t = cells[ci][0], f = barMax[ci] > 0 ? Math.max(0, Math.min(1, (parseFloat(t) || 0) / barMax[ci])) : 0, bx = x + 2, bw = c.w - 3.5 - 13, by = y + 2.2;
-          if (c.track) { fill(C.track); pdf.roundedRect(bx, by, bw, 2.2, 1.1, 1.1, 'F'); }
-          if (f > 0) { const w = Math.max(bw * f, 1.1), r = Math.min(1.1, w / 2); fill(C.blue); pdf.roundedRect(bx, by, w, 2.2, r, r, 'F'); }
-          font(0, 8.2); ink(C.body); pdf.text(t, x + c.w - 1.5, y + 4.3, { align: 'right' });
-        } else { font(c.b, 8.6); ink(c.b ? C.ink : C.body); pdf.text(cells[ci], c.r ? x + c.w - 1.5 : x + 1.5, y + 4.3, { align: c.r ? 'right' : 'left', lineHeightFactor: 1.2 }); }
-        x += c.w;
-      });
-      stroke(C.line, 0.15); pdf.line(M, y + rh, M + tw, y + rh); y += rh;
-    });
-    if (s.totals) {
-      room(8);
-      fill(C.panel); pdf.rect(M, y, tw, 7, 'F'); stroke(C.navy, 0.35); pdf.line(M, y, M + tw, y);
-      let x = M; font(1, 8.6); ink(C.navy);
-      cols.forEach(function(c, ci) { const v = s.totals[ci]; if (v !== '') pdf.text(cellText(ci, v), c.r ? x + c.w - 1.5 : x + 1.5, y + 4.7, { align: c.r ? 'right' : 'left' }); x += c.w; });
-      y += 7;
-    }
-    y += 4;
-  };
+  pdf.addPage(); K.y = TOP;
 
   // ── executive summary ──
   heading('Executive summary');
   cards({ list: doc.tiles });
   if (doc.lines && doc.lines.length) {
-    font(1, 9.5); ink(C.navy); pdf.text('Key findings', M, y + 3.4); y += 8;
+    font(1, 9.5); ink(C.navy); pdf.text('Key findings', M, K.y + 3.4); K.y += 8;
     doc.lines.forEach(function(t) {
       font(0, 9.3); const ls = pdf.splitTextToSize(String(t), tw - 7);
       room(ls.length * 4.7 + 2.2);
-      fill(C.blue); pdf.circle(M + 1.2, y + 1.7, 0.75, 'F');
-      font(0, 9.3); ink(C.body); pdf.text(ls, M + 5, y + 2.8, { lineHeightFactor: 1.3 });
-      y += ls.length * 4.7 + 2.2;
+      fill(C.blue); pdf.circle(M + 1.2, K.y + 1.7, 0.75, 'F');
+      font(0, 9.3); ink(C.body); pdf.text(ls, M + 5, K.y + 2.8, { lineHeightFactor: 1.3 });
+      K.y += ls.length * 4.7 + 2.2;
     });
-    y += 3;
+    K.y += 3;
   }
   // ── the numbered sections ──
-  const draw = { cards: cards, cols: colsChart, seg: segBar, pairs: pairs };
+  const draw = { cards: K.cards, cols: K.cols, seg: K.seg, pairs: K.pairs };
   doc.sheets[0].sections.forEach(function(s) {
     const viz = s.viz || [], first = viz[0];
     heading(s.t, first && first.type === 'cols' ? (first.h || 44) + 48 : 40);
     viz.forEach(function(v) { draw[v.type](v); });
     if (!s.pdfNoTable) table(s);
-    if (s.note) { room(7); font(0, 7.8); ink(C.muted); const nl = pdf.splitTextToSize(s.note, tw); pdf.text(nl, M, y + 1.5); y += nl.length * 3.5 + 3; }
+    if (s.note) K.note(s.note);
   });
   // ── running header and footer (the cover has none) ──
   const pages = pdf.internal.getNumberOfPages();
@@ -16057,18 +16051,30 @@ function getMonthlyQuantitySeries(year) {
   return out;
 }
 
+// A historical month (its quantity is an entered total) counts as itemised when its deliveries are
+// recorded after all, i.e. they add up to that total.
+function _fyMonthItemised(year, m) {
+  const seed = FY_SEED_BY_YEAR[year], q = seed && m < seed.liveFrom && seed.months[m];
+  if (!q) return true; // not a historical month
+  const rows = (typeof getMonthlyRows === 'function') ? getMonthlyRows(m, year) : [];
+  if (!rows.length) return false;
+  const fo = rows.reduce((s, r) => s + (r.vQ || 0), 0), mgo = rows.reduce((s, r) => s + (r.mQ || 0), 0);
+  return Math.abs(fo - q.fo) <= 0.5 && Math.abs(mgo - q.mgo) <= 0.5;
+}
+
 // The figures of the Reports & Analytics tiles and of the Download Analytics header: the
 // current FY's totals from the SAME series as the Bunker Quantity chart (January onward,
 // the historical months included), so the tiles and the chart always show one number.
-// The number of deliveries is counted only for a year FLOW tracked from January — FY26 has
-// historical months with quantities but no delivery records, so its count (and the average
-// per delivery) stays blank; from 1 Jan 2027 the count is that year's deliveries.
+// The number of deliveries (and the average per delivery) is shown only when every month of
+// the year has its deliveries in FLOW: a year with a historical month that is a total only
+// stays blank and counts from the next January; once the deliveries of those months are
+// recorded too (they add up to the totals), the year is counted in full.
 function _fyKpis(year) {
   year = year || _currentFY();
   const series = getMonthlyQuantitySeries(year);
   const totalV = series.reduce((s, m) => s + m.fo, 0), totalM = series.reduce((s, m) => s + m.mgo, 0);
   let ops = null;
-  if (!FY_SEED_BY_YEAR[year]) {
+  if (series.every((q, m) => _fyMonthItemised(year, m))) {
     ops = 0;
     for (let m = 0; m < 12; m++) ops += (typeof getMonthlyRows === 'function' ? getMonthlyRows(m, year) : []).length;
   }
@@ -26290,7 +26296,7 @@ async function downloadAnalyticsReport() {
 
     // The same figures as the Reports & Analytics tiles and the Bunker Quantity chart:
     // the current FY from January (_fyKpis). The number of deliveries and the average are
-    // blank for a year with historical months (FY26) and count from January 2027.
+    // blank while a historical month is a total only (see _fyKpis).
     const k = _fyKpis();
     const totalV = k.totalV, totalM = k.totalM;
     const opsTxt = k.ops === null ? '—' : String(k.ops);
