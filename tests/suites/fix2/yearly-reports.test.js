@@ -135,6 +135,13 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
     check('S1 the supplies sheet lists the year month by month, each with its own numbering and subtotal', JSON.stringify(caps) === JSON.stringify(['July 2026 *', 'August 2026', 'September 2026', 'October 2026', 'November 2026', 'December 2026']) && subt.length === 6 && subt[5][0] === 'Total December' && subt[5][1] === DEC[0] && subt[5][2] === DEC[1] &&
       subt[1][0] === 'Total August' && subt[1][1] === sumOf(6, 7)[0] && supS.rows.filter(r => r[0] === 1).length === 6 && supS.rows.filter(r => typeof r[0] === 'number').length === 38 && supS.rows.some(r => r[2] === 'OLD TRADER' && r[6] === 492.686), { caps, subt });
     const yp = await A.page.evaluate(() => __grab(() => srDownload('year', 'pdf', null)));
+    // the supply PDFs wear the report's one colour scheme: every fill and ink is a colour of that palette
+    const off = await A.page.evaluate((txts) => { const pal = Object.values(_YP), bad = {};
+      txts.forEach(t => (t.match(/(?:\d*\.?\d+ ){3}(?:rg|RG)\b/g) || []).forEach(m => { const c = m.split(' ').slice(0, 3).map(x => Math.round(Number(x) * 255));
+        if (!pal.some(q => q.every((v, i) => Math.abs(v - c[i]) <= 2)) && !(c[0] === c[1] && c[1] === c[2])) bad[c.join(',')] = 1; }));
+      return Object.keys(bad); }, [mp.txt, yp.txt]);
+    check('S1 The supply PDFs use the report colours only (navy, blue and greys — no coloured section bands), with the FLOW mark and a running header', off.length === 0 && pdfHas(mp, 'FLOW') && pdfHas(mp, 'Bunker Planning System') &&
+      (yp.txt.match(/\(Supply records .{1,6} 2026\) Tj/g) || []).length === yp.pages, { off, pages: yp.pages, heads: (yp.txt.match(/\(Supply records .{1,6} 2026\) Tj/g) || []).length });
     check('S1 Year PDF: the summary and every month, on several landscape pages', yp && yp.name === 'FLOW_Supplies_2026.pdf' && yp.head === '%PDF' && /^0 0 841\.8\d* 595\.2\d*$/.test(yp.box) && yp.pages >= 3 && /\(Summary .* 2026\) Tj/.test(yp.txt) && pdfHas(yp, 'January *') && pdfHas(yp, 'Total December') && pdfHas(yp, 'OLD TRADER') && pdfHas(yp, 'Total 2026'), yp && { name: yp.name, pages: yp.pages });
     await A.page.evaluate(() => _waitForSaveIdle());
     check('S1 downloading writes nothing to the cloud and raises no message', U.writes(db, 'user-operator').length === before && (await A.page.evaluate(() => __alerts.length)) === 0, { before, after: U.writes(db, 'user-operator').length });
