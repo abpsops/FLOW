@@ -16,6 +16,8 @@
      vs actual, vessels, agents, cargo loaded by month / supplier / terminal, loading deals,
      record completeness) with highlights on top
    • in a later year the earlier year is still offered, as a full January–December report
+   • a historical month whose deliveries are recorded after all (they add up to its total) loses
+     the "*" mark and is counted and listed like any other month
    node suites/fix2/yearly-reports.test.js [appDir] */
 const path = require('path');
 if (process.argv[2]) process.env.APP_DIR = path.resolve(process.argv[2]);
@@ -209,6 +211,27 @@ const pdfHas = (o, t) => o && o.txt.includes('(' + t + ')');
     check('S3 the PDF of a year that has only just begun still draws (few months, few deliveries); the earlier year\'s cover says full year', early.a && early.a[0] === 'FLOW_Yearly_Performance_2027.pdf' && early.a[1] >= 3 && early.a[2] && early.a[3] && early.b && early.b[0] === 'FLOW_Yearly_Performance_2026.pdf' && early.b[2] && early.b[3], early);
     check('S3 2026 is then a full-year report (January to December 2026)', /^FY26: .* · 38 deliveries recorded/.test(r.sum26) && /January to December 2026/.test(r.sub26) && !/year to date/.test(r.sub26), { sum26: r.sum26, sub26: r.sub26 });
     check('S3 the Saved Records download bar follows: this month and this year picked, the earlier ones still listed', JSON.stringify(r.dlM) === JSON.stringify(['February 2027', 'January 2027', 'December 2026']) && r.dlMv === '2027-02' && JSON.stringify(r.dlY) === '["2027","2026"]' && r.dlYv === '2027', { dlM: r.dlM, dlMv: r.dlMv, dlY: r.dlY, dlYv: r.dlYv });
+  });
+
+  await scenario(browser, 'S4 a historical month with its deliveries recorded', '2026-12-30T08:00:00Z', async (openT) => {
+    // January's deliveries are all there (they add up to its historical total): no "*"; February has none; July's one old row does not add up
+    const p = seed();
+    p.state.archives[2026].Jan = { year: 2026, month: 0, archivedAt: iso(2026, 11, 30), records: [
+      mk('h1', 2026, 0, 4, 0, { vlsfoNom: 20000, vlsfoAct: 19805.705, mgoNom: 2900, mgoAct: 2872.832, bdnV: '10380', bdnM: '10381', checklistUid: undefined }),
+      mk('h2', 2026, 0, 9, 0, { vlsfoNom: 6100, vlsfoAct: 6000, mgoNom: 0, mgoAct: 0, bdnV: '10396 / 10397', bdnM: '', bdnDateM: '', checklistUid: undefined })] };
+    const db = H.createDb({ workspace: p, realtime: false });
+    const A = await openT(db);
+    const r = await A.page.evaluate(async () => { showPage('records'); const D = _ypData(2026), y = _supYearDoc(2026), d = _ypDoc(2026);
+      const mo = await __grab(() => { document.getElementById('sr-dl-month').value = '2026-01'; return srDownload('month', 'xlsx', null); });
+      const ser = getMonthlyQuantitySeries(2026), k = _fyKpis(2026);
+      return { seed: D.months.map(x => x.seed), n: D.months.slice(0, 3).map(x => x.n), total: D.n, sum: y.sheets[0].sections[0].rows.slice(0, 3).map(x => x.slice(0, 3)), caps: y.sheets[1].sections.map(x => x.t).slice(0, 2), cats: d.sheets[0].sections[0].viz[0].cats.slice(0, 3),
+        s1: d.sheets[0].sections[0].rows.slice(0, 2).map(x => x.slice(0, 2)), months: [...document.getElementById('sr-month').options].map(o => o.text).filter(t => /Jan 2026/.test(t)), dl: [...document.getElementById('sr-dl-month').options].map(o => o.text).slice(-2),
+        rows: mo.sheets[0].rows.filter(x => typeof x[0] === 'number').map(x => [x[1], x[6], x[9]]), jan: [ser[0].fo, ser[0].mgo, ser[0].live], fy: [k.totalV, D.totalV], bdn: ['10396', '10397'].map(q => _bdnSearch(q).length) }; });
+    check('S4 a historical month whose recorded deliveries add up to its total is no longer marked "*": the month is counted and listed like any other', JSON.stringify(r.seed) === JSON.stringify([false, true, true, true, true, true, true, false, false, false, false, false]) && JSON.stringify(r.n) === '[2,0,0]' && r.total === 40 &&
+      JSON.stringify(r.sum) === JSON.stringify([['January', 2, 25805.705], ['February *', null, 32249.945], ['March *', null, 9508.502]]) && JSON.stringify(r.caps) === JSON.stringify(['January 2026', 'July 2026 *']) && JSON.stringify(r.cats) === JSON.stringify(['Jan', 'Feb*', 'Mar*']) &&
+      JSON.stringify(r.s1) === JSON.stringify([['January', 2], ['February *', null]]), r);
+    check('S4 that month shows in Saved Records and the downloads with its deliveries; the totals stay the historical figures; a delivery with two BDN numbers is found by either', r.months.length === 1 && /archived \(2\)/.test(r.months[0]) && r.dl[1] === 'January 2026' &&
+      JSON.stringify(r.rows) === JSON.stringify([['04 Jan 2026', 19805.705, '10380'], ['09 Jan 2026', 6000, '10396 / 10397']]) && JSON.stringify(r.jan) === '[25805.705,2872.832,false]' && r.fy[0] === r.fy[1] && JSON.stringify(r.bdn) === '[1,1]', r);
   });
 
   await browser.close();
