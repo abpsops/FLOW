@@ -11818,6 +11818,14 @@ async function loadingMonthReportPdf(btn) {
 const _YR_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const _YR_SEED_NOTE = '* Historical monthly total, entered before FLOW tracked each delivery; supplies are listed where FLOW has them.';
 function _yrR3(n) { return Math.round((Number(n) || 0) * 1000) / 1000; }
+// A month FLOW shows from a historical total (entered before each delivery was tracked) is marked
+// "*" in the reports — unless its deliveries are all recorded after all, i.e. they add up to that total.
+function _yrSeedOnly(q, recs) {
+  if (q.live) return false;
+  if (!recs.length) return true;
+  const v = recs.reduce(function(a, r) { return a + _recActQty(r, 'v'); }, 0), m = recs.reduce(function(a, r) { return a + _recActQty(r, 'm'); }, 0);
+  return Math.abs(v - q.fo) > 0.5 || Math.abs(m - q.mgo) > 0.5;
+}
 function _yrPct(part, whole) { return whole > 0 ? (Math.round(part / whole * 1000) / 10) + '%' : '—'; }
 
 /* ── The document writers ──────────────────────────────────────────
@@ -11922,9 +11930,9 @@ function _supPort(r) {
 }
 function _supAgent(r) { return String(r.agent || (_isPlainObj(r.nom) && r.nom.agent) || '').trim(); }
 const _SUP_COLS = [
-  { t: '#', w: 0.022, x: 5 }, { t: 'Supply date', w: 0.078, x: 13 }, { t: 'Vessel', w: 0.115, x: 28, b: 1, wrap: 1 }, { t: 'Port', w: 0.046, x: 9 }, { t: 'Barge', w: 0.058, x: 13 },
+  { t: '#', w: 0.03, x: 5 }, { t: 'Supply date', w: 0.078, x: 13 }, { t: 'Vessel', w: 0.115, x: 28, b: 1, wrap: 1 }, { t: 'Port', w: 0.046, x: 9 }, { t: 'Barge', w: 0.058, x: 13 },
   { t: 'VLSFO nom.', w: 0.072, x: 13, k: 'mt' }, { t: 'VLSFO actual', w: 0.08, x: 14, k: 'mt', b: 1 }, { t: 'LSMGO nom.', w: 0.074, x: 13, k: 'mt' }, { t: 'LSMGO actual', w: 0.082, x: 14, k: 'mt', b: 1 },
-  { t: 'BDN VLSFO', w: 0.074, x: 16 }, { t: 'BDN LSMGO', w: 0.074, x: 16 }, { t: 'Deal done', w: 0.066, x: 13 }, { t: 'Agent', w: 0.065, x: 20, wrap: 1 }, { t: 'Remarks', w: 0.094, x: 36, wrap: 1 },
+  { t: 'BDN VLSFO', w: 0.074, x: 16 }, { t: 'BDN LSMGO', w: 0.074, x: 16 }, { t: 'Deal done', w: 0.066, x: 13 }, { t: 'Agent', w: 0.065, x: 20, wrap: 1 }, { t: 'Remarks', w: 0.086, x: 36, wrap: 1 },
 ];
 function _supRow(r, i) {
   const nom = function(v) { const n = Number(v); return v === null || v === undefined || v === '' || !(n > 0) ? null : n; };
@@ -11958,7 +11966,7 @@ function _supYearDoc(yr) {
   const secs = [], sum = [];
   let n = 0, anySeed = false;
   series.forEach(function(q, m) {
-    const recs = _supRecsOf(yr, m), isSeed = !q.live;
+    const recs = _supRecsOf(yr, m), isSeed = _yrSeedOnly(q, recs);
     if (isSeed) anySeed = true;
     if (!recs.length && !(q.fo + q.mgo > 0)) return; // a month with nothing
     sum.push([_YR_MONTHS[m] + (isSeed ? ' *' : ''), recs.length || (isSeed ? null : 0), q.fo, q.mgo, q.fo + q.mgo]);
@@ -12034,9 +12042,9 @@ function _ypData(yr) {
   const now = new Date(), series = getMonthlyQuantitySeries(yr), recs = _supRecsOf(yr, null);
   const D = { yr: yr, label: _fyLabel(yr), current: yr === now.getFullYear(), generated: fmt24(now).replace(/\s{2,}/, ' ') };
   // 1. volumes per month
-  const perMon = series.map(function() { return 0; });
-  recs.forEach(function(r) { perMon[_parseDateLocal(r.supplyDate).getMonth()]++; });
-  D.months = series.map(function(q, m) { return { m: m, name: _YR_MONTHS[m], v: q.fo, mg: q.mgo, tot: q.fo + q.mgo, n: perMon[m], seed: !q.live }; });
+  const perMon = series.map(function() { return []; });
+  recs.forEach(function(r) { perMon[_parseDateLocal(r.supplyDate).getMonth()].push(r); });
+  D.months = series.map(function(q, m) { return { m: m, name: _YR_MONTHS[m], v: q.fo, mg: q.mgo, tot: q.fo + q.mgo, n: perMon[m].length, seed: _yrSeedOnly(q, perMon[m]) }; });
   D.totalV = D.months.reduce(function(a, x) { return a + x.v; }, 0); D.totalM = D.months.reduce(function(a, x) { return a + x.mg; }, 0); D.total = D.totalV + D.totalM;
   D.anySeed = D.months.some(function(x) { return x.seed; });
   D.active = D.months.filter(function(x) { return x.tot > 0; });
