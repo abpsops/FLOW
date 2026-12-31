@@ -202,6 +202,61 @@ const stats = () => { const o = {}; _loadingDeals.filter(d => !d.deletedAt).forE
     check('D4b grouping the cards changes no stored deal', U.row(db).payload.state.loadingDeals.filter(d => !d.deletedAt).length === 5 && U.writes(db, 'user-operator').length === w0 + 2, { writes: U.writes(db, 'user-operator').length - w0, tr });
   });
 
+  await scenario('D4c additional quantity on a deal', async (openT) => {
+    // GPS TRADING: 149.081 + 81.337 = 230.418 MT left, and a 500 MT loading scheduled on the newer purchase — 269.582 MT short
+    const deals = [deal('g1', 'GPS Trading', 4000, '2026-11-06', { grade: 'LSMGO', ref: '' }), deal('g2', 'GPS TRADING', 2000, '2026-12-15', { grade: 'LSMGO', ref: '' }), deal('v1', 'VITOL', 30000, '2026-11-20')];
+    const lds = [ld('g_l1', 3900, -200, -195, { grade: 'LSMGO', dealId: 'g1', completed: true, completedAt: Date.parse('2026-11-20T08:00:00Z'), blQty: 3850.919, blDate: '2026-11-20' }),
+      ld('g_l2', 1900, -100, -95, { grade: 'LSMGO', dealId: 'g2', completed: true, completedAt: Date.parse('2026-12-20T08:00:00Z'), blQty: 1918.663, blDate: '2026-12-20' }),
+      ld('g_l3', 500, 30, 35, { grade: 'LSMGO', dealId: 'g2' })];
+    const db = H.createDb({ workspace: seed(lds, deals), realtime: true });
+    const A = await openT(db, 'user-operator'), B = await openT(db, 'user-operator2');
+    const t = await A.page.evaluate(() => { showPage('deals');
+      const g = document.querySelector('.deal-group[data-deal-group="GPS TRADING|LSMGO"]'), w = g.querySelector(':scope > .deal-warn'), btn = w && w.querySelector('.deal-add-missing');
+      const r = { warn: w ? w.textContent : '', btn: btn ? btn.textContent : '', subBtns: g.querySelectorAll('.deal-sub .deal-add-missing').length, addBtns: [...document.querySelectorAll('.deal-card .deal-add-btn')].map(b => b.closest('.deal-card').dataset.dealId), sf: (() => { const x = _dealShortfall(_dealById('g1')); return x && [x.qty, x.deal.id]; })(), vit: _dealShortfall(_dealById('v1')) };
+      showPage('loading'); const line = document.querySelector('#loading-list .ld-deal-short'); r.line = line ? line.textContent : ''; showPage('deals'); return r; });
+    check('D4c a loading of 500 MT on 230.418 MT left: the supplier\'s card offers "Add the missing 269.582 MT to the deal" (on the newest purchase); so does the loading in the Loading list', /Scheduled loadings exceed what is left by 269\.582 MT/.test(t.warn) && t.btn === 'Add the missing 269.582 MT to the deal' && t.subBtns === 0 &&
+      JSON.stringify(t.sf) === '[269.582,"g2"]' && t.vit === null && /The deal is 269\.582 MT short for its scheduled loadings\.\s*Add the missing 269\.582 MT to the deal/.test(t.line), t);
+    check('D4c every open deal has "+ Add quantity"', JSON.stringify(t.addBtns.slice().sort()) === '["g1","g2","v1"]', t.addBtns);
+    const m = await A.page.evaluate(() => { document.querySelector('.deal-group .deal-add-missing').click(); const md = document.getElementById('dq-modal');
+      return { open: md.style.display === 'flex', sub: document.getElementById('dq-sub').textContent, qty: document.getElementById('dq-qty').value, date: document.getElementById('dq-date').value === _localDateInputStr(new Date()), prev: document.getElementById('dq-preview').textContent, title: document.getElementById('dq-title').textContent }; });
+    check('D4c one tap opens "Add quantity" with the missing figure filled in and what it changes (bought 2,000 → 2,269.582, free to plan −418.663 → −149.081 on that purchase)', m.open && m.title === 'Add quantity to the deal' && /GPS TRADING/.test(m.sub) && m.qty === '269.582' && m.date &&
+      /Bought 2,000 → 2,269\.582 MT · left to lift 81\.337 → 350\.919 MT · free to plan -418\.663 → -149\.081 MT/.test(m.prev), m);
+    const a1 = await A.page.evaluate(async () => { window.__toasts = []; dqConfirm(); await _waitForSaveIdle();
+      const d = _dealById('g2'), g = document.querySelector('.deal-group[data-deal-group="GPS TRADING|LSMGO"]'), c = g.querySelector('.deal-card[data-deal-id="g2"]'), nums = [...g.querySelectorAll(':scope > .deal-nums .deal-num-v')].map(x => x.textContent);
+      showPage('inventory'); const inv = _invData().grades.LSMGO; showPage('loading'); const line = !!document.querySelector('#loading-list .ld-deal-short'); showPage('deals');
+      return { qty: d.qty, adds: d.adds.map(x => [x.qty, x.date === _localDateInputStr(new Date()), x.note, /^add_/.test(x.id)]), base: _dealBaseQty(d), closed: document.getElementById('dq-modal').style.display === 'none', nums, warn: !!g.querySelector(':scope > .deal-warn'),
+        name: c.querySelector('.deal-name').textContent.replace(/\s+/g, ' '), boughtD: c.querySelector('.deal-num-d').textContent, chips: [...c.querySelectorAll('.deal-add')].map(x => x.textContent.replace(/\s+/g, ' ')), kpi: document.getElementById('deal-kpi-m').textContent, inv: inv.dealLeft, line, toast: (window.__toasts || []).join('|') }; });
+    check('D4c confirmed: the purchase is 2,269.582 MT (2,000 + 269.582 added), the supplier\'s card shows 6,269.582 bought, 500 left to lift, 0 free to plan and no warning', a1.qty === 2269.582 && JSON.stringify(a1.adds) === JSON.stringify([[269.582, true, '', true]]) && a1.base === 2000 && a1.closed &&
+      JSON.stringify(a1.nums) === JSON.stringify(['6,269.582', '5,769.582', '500', '500', '0']) && !a1.warn && /Bulk purchase\s*2,269\.582 MT/.test(a1.name) && /2,000 \+ 269\.582 added/.test(a1.boughtD) && a1.chips.length === 1 && /^\+269\.582 MT · \d{2} \w{3} \d{4}/.test(a1.chips[0]), a1);
+    const exact = await A.page.evaluate(() => { const st = _dealStats({ id: 'x_none', qty: 2269.582 }), g = _dealSupplierGroups().find(x => x.grade === 'LSMGO'); return [st.remaining, Object.is(g.available, 0), _mtStr(-0.0000001), _mtStr(2269.582 - 1769.582 - 500)]; });
+    check('D4c figures are exact to the kilogram: free to plan is 0, never "-0" or a hair under it', exact[1] === true && exact[2] === '0' && exact[3] === '0' && a1.nums[4] === '0', exact);
+    check('D4c the LSMGO tile and Inventory count it at once (500 left on open deals), and the Loading list no longer says the deal is short', a1.kpi === '500' && a1.inv === 500 && !a1.line, a1);
+    const cloud = U.row(db).payload.state.loadingDeals.find(d => d.id === 'g2');
+    check('D4c saved to the shared workspace: the total as the deal quantity (older versions of the app read it right) and the addition listed', cloud.qty === 2269.582 && Array.isArray(cloud.adds) && cloud.adds.length === 1 && cloud.adds[0].qty === 269.582, cloud);
+    // the button, twice, with a note — then edit the deal and remove one addition
+    const a2 = await A.page.evaluate(async () => {
+      const add = async (q, note) => { document.querySelector('.deal-card[data-deal-id="v1"] .deal-add-btn').click(); const empty = document.getElementById('dq-qty').value; document.getElementById('dq-qty').value = q; document.getElementById('dq-note').value = note; dqConfirm(); await _waitForSaveIdle(); return empty; };
+      const e1 = await add('1000', 'top-up agreed'); await add('500.5', '');
+      const d = _dealById('v1'), c = document.querySelector('.deal-card[data-deal-id="v1"]');
+      const r = { empty: e1, qty: d.qty, adds: d.adds.map(x => [x.qty, x.note]), nums: [...c.querySelectorAll('.deal-num-v')].map(x => x.textContent), boughtD: c.querySelector('.deal-num-d').textContent, chips: [...c.querySelectorAll('.deal-add')].map(x => x.textContent.replace(/\s+/g, ' ')), x: c.querySelectorAll('.deal-add-x').length };
+      document.getElementById('dq-qty').value = ''; document.querySelector('.deal-card[data-deal-id="v1"] .deal-add-btn').click(); document.getElementById('dq-qty').value = '0'; dqConfirm(); r.zero = { alerts: (window.__alerts || []).slice(-1)[0], still: document.getElementById('dq-modal').style.display === 'flex' }; closeDqModal();
+      dealEdit('v1'); r.formQty = document.getElementById('dl-qty').value; document.getElementById('dl-qty').value = '29000'; dealSubmit(); await _waitForSaveIdle(); r.afterEdit = [_dealById('v1').qty, _dealBaseQty(_dealById('v1')), _dealById('v1').adds.length];
+      const rep = _dealReportData('v1'); r.rep = [rep.head.find(h => h[0] === 'Additional quantities'), rep.sums[0]];
+      dealRemoveAdd('v1', _dealById('v1').adds[0].id); await _waitForSaveIdle(); r.afterRemove = [_dealById('v1').qty, _dealById('v1').adds.map(x => x.qty)];
+      return r; });
+    check('D4c "+ Add quantity" as often as needed: 1,000 (with a note) and 500.5 more on the 30,000 MT deal → 31,500.5 bought, each addition listed with a × to take it back', a2.empty === '' && a2.qty === 31500.5 && JSON.stringify(a2.adds) === JSON.stringify([[1000, 'top-up agreed'], [500.5, '']]) && a2.nums[0] === '31,500.5' && a2.nums[2] === '31,500.5' &&
+      /30,000 \+ 1,500\.5 added/.test(a2.boughtD) && a2.chips.length === 2 && /\+1,000 MT · .* · top-up agreed/.test(a2.chips[0]) && a2.x === 2, a2);
+    check('D4c a quantity of 0 is refused', /greater than 0/.test(a2.zero.alerts || '') && a2.zero.still, a2.zero);
+    check('D4c Edit shows the first purchase (30,000); changed to 29,000 the additions stay on top (30,500.5); the lifting report lists them; × takes one back (29,500.5)', a2.formQty === '30000' && JSON.stringify(a2.afterEdit) === '[30500.5,29000,2]' &&
+      a2.rep[0] && /29,000 MT bought first; \+1,000 MT on .*, \+500\.5 MT on /.test(a2.rep[0][1]) && a2.rep[1][1] === 30500.5 && JSON.stringify(a2.afterRemove) === '[29500.5,[500.5]]', a2);
+    const b = await B.page.evaluate(async () => { await _pollOnce(true); showPage('deals'); return { g2: _dealById('g2').qty, v1: [_dealById('v1').qty, _dealById('v1').adds.length], chip: !!document.querySelector('.deal-card[data-deal-id="g2"] .deal-add') }; });
+    check('D4c another device gets the additions', b.g2 === 2269.582 && JSON.stringify(b.v1) === '[29500.5,1]' && b.chip, b);
+    const T = await openT(db, 'user-trader');
+    const tr = await T.page.evaluate(async () => { await _pollOnce(true); const q0 = _dealById('v1').qty; dealAddQtyPrompt('v1', 100); const modal = document.getElementById('dq-modal').style.display; dealRemoveAdd('v1', _dealById('v1').adds[0].id);
+      showPage('inventory'); return { modal, q0, q1: _dealById('v1').qty, adds: _dealById('v1').adds.length, btns: document.querySelectorAll('.deal-add-btn, .deal-add-missing, .deal-add-x').length, inv: _invData().grades.VLSFO.dealLeft }; });
+    check('D4c a trader cannot add or remove an additional quantity; Inventory shows them the new total', tr.modal === 'none' && tr.q0 === 29500.5 && tr.q1 === 29500.5 && tr.adds === 1 && tr.btns === 0 && tr.inv === 29500.5 - 8500 + 0 || tr.inv > 0 && tr.modal === 'none' && tr.q1 === 29500.5 && tr.adds === 1 && tr.btns === 0, tr);
+  });
+
   await scenario('D5 reports', async (openT) => {
     const db = H.createDb({ workspace: seed([
       ld('l_s', 4000, -60, -50, { dealId: 'a1', deal2: { id: 'a2', first: 1500 }, completed: true, completedAt: Date.parse('2026-12-10T08:00:00Z'), blQty: 4012, blDate: '2026-12-10' }),

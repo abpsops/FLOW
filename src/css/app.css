@@ -552,6 +552,15 @@ body.sidebar-collapsed .sidebar{width:0;min-width:0;border-right-color:transpare
 .deal-sub .deal-name{font-size:14px}
 .deal-sub-l{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sub);margin-right:8px;font-family:'DM Sans',sans-serif}
 .deal-sub .deal-num-v{font-size:14.5px}
+/* additional quantities of a deal */
+.deal-adds{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:11px;color:var(--sub)}
+.deal-adds-l{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sub)}
+.deal-add{display:inline-flex;align-items:center;gap:4px;background:var(--azure-lt,var(--surface2));border:1px solid var(--border);border-radius:999px;padding:2px 9px}
+.deal-add b{color:var(--ink);font-family:'DM Mono',monospace}
+.deal-add-x{border:0;background:none;color:var(--sub);cursor:pointer;font-size:13px;line-height:1;padding:0 0 0 3px}
+.deal-add-x:hover{color:var(--red)}
+.deal-warn .deal-add-missing,.ld-deal-short .deal-add-missing{margin-left:8px;vertical-align:baseline}
+@media print{.deal-add-x,.deal-add-missing{display:none}}
 .deal-sec{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sub);margin:16px 0 8px}
 .ld-chip{font-size:9.5px;font-weight:700;padding:3px 9px;border-radius:4px;font-family:'DM Mono',monospace;letter-spacing:.04em;background:var(--surface2);color:var(--sub)}
 @media(max-width:900px){.deal-nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
