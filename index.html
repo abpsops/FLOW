@@ -726,6 +726,15 @@ body.sidebar-collapsed .sidebar{width:0;min-width:0;border-right-color:transpare
 .deal-sub .deal-name{font-size:14px}
 .deal-sub-l{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sub);margin-right:8px;font-family:'DM Sans',sans-serif}
 .deal-sub .deal-num-v{font-size:14.5px}
+/* additional quantities of a deal */
+.deal-adds{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:11px;color:var(--sub)}
+.deal-adds-l{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sub)}
+.deal-add{display:inline-flex;align-items:center;gap:4px;background:var(--azure-lt,var(--surface2));border:1px solid var(--border);border-radius:999px;padding:2px 9px}
+.deal-add b{color:var(--ink);font-family:'DM Mono',monospace}
+.deal-add-x{border:0;background:none;color:var(--sub);cursor:pointer;font-size:13px;line-height:1;padding:0 0 0 3px}
+.deal-add-x:hover{color:var(--red)}
+.deal-warn .deal-add-missing,.ld-deal-short .deal-add-missing{margin-left:8px;vertical-align:baseline}
+@media print{.deal-add-x,.deal-add-missing{display:none}}
 .deal-sec{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sub);margin:16px 0 8px}
 .ld-chip{font-size:9.5px;font-weight:700;padding:3px 9px;border-radius:4px;font-family:'DM Mono',monospace;letter-spacing:.04em;background:var(--surface2);color:var(--sub)}
 @media(max-width:900px){.deal-nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -10329,7 +10338,7 @@ function _dealDateStr(ymd) {
   return isNaN(d.getTime()) ? String(ymd) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 // Tonnes as on the BL: up to 3 decimals, never rounded away (4,412.5 stays 4,412.5).
-function _mtStr(x) { return (Math.round((Number(x) || 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }); }
+function _mtStr(x) { return (Math.round((Number(x) || 0) * 1000) / 1000 || 0).toLocaleString('en-US', { maximumFractionDigits: 3 }); } // || 0: never "-0"
 // Excel number format for a tonnage: decimals only when there are some ('#,##0.###' leaves "4,000." on whole numbers).
 function _xlMt(v) { return Number(v) % 1 ? '#,##0.###' : '#,##0'; }
 // What a completed loading lifted: the BL quantity, or the planned quantity until a BL figure is entered.
@@ -10401,7 +10410,9 @@ function _dealStats(d) {
   ls.forEach(function(r) { if (r.completed) { lifted += _loadingDealPart(r, d.id); liftings++; } else committed += _loadingDealPart(r, d.id); });
   lifted = Math.round(lifted * 1000) / 1000; committed = Math.round(committed * 1000) / 1000;
   const bought = Number(d.qty) || 0;
-  return { loadings: ls, bought: bought, lifted: lifted, liftings: liftings, committed: committed, remaining: bought - lifted, available: bought - lifted - committed };
+  // to the kilogram, so 2,269.582 − 1,769.582 − 500 is 0 and not a hair under it
+  const r3 = function(x) { return Math.round(x * 1000) / 1000 || 0; };
+  return { loadings: ls, bought: bought, lifted: lifted, liftings: liftings, committed: committed, remaining: r3(bought - lifted), available: r3(bought - lifted - committed) };
 }
 // Open deals of a grade, oldest first.
 function _dealsOpen(grade) {
@@ -10695,6 +10706,84 @@ function blConfirm() {
 }
 
 /* ── Loading Deals page ── */
+/* ── Additional quantities ─────────────────────────────────────────────
+   A deal can be topped up as often as needed: d.adds = [{ id, qty, date, note, at }].
+   d.qty stays the TOTAL bought (the first purchase + every addition), so every figure,
+   report and older version of the app reads the right total without knowing about adds. */
+function _dealAdds(d) { return Array.isArray(d && d.adds) ? d.adds.filter(function(a) { return a && Number(a.qty) > 0; }) : []; }
+function _dealAddsTotal(d) { return Math.round(_dealAdds(d).reduce(function(a, x) { return a + Number(x.qty); }, 0) * 1000) / 1000; }
+// the first purchase: the total less what was added later
+function _dealBaseQty(d) { return Math.max(0, Math.round(((Number(d && d.qty) || 0) - _dealAddsTotal(d)) * 1000) / 1000); }
+// What a deal is short of for its scheduled loadings (and anything lifted past it). A supplier's
+// purchases of one grade count together; the addition then goes on the newest of them.
+function _dealShortfall(d) {
+  if (!d || d.deletedAt || d.status === 'closed') return null;
+  const key = _dealSupplierKey(d) + '|' + _dealGrade(d);
+  const g = _dealSupplierGroups().find(function(x) { return _dealSupplierKey(x.deals[0]) + '|' + x.grade === key; });
+  const avail = g ? g.available : _dealStats(d).available, target = g ? g.deals[g.deals.length - 1] : d;
+  return avail < 0 ? { qty: Math.round(-avail * 1000) / 1000, deal: target } : null;
+}
+function _dealShortBtn(sf, label) {
+  return ' <button class="btn btn-primary btn-sm deal-add-missing" onclick="dealAddQtyPrompt(\'' + escJs(sf.deal.id) + '\', ' + sf.qty + ')" title="Opens Add quantity with this figure filled in">' + esc(label || ('Add the missing ' + _mtStr(sf.qty) + ' MT to the deal')) + '</button>';
+}
+let _dqModal = null;
+function dealAddQtyPrompt(id, suggest) {
+  if (isTrader()) return;
+  const d = _dealById(id), m = document.getElementById('dq-modal');
+  if (!d || !m) return;
+  if (d.status === 'closed') { showToast('That deal is closed — reopen it to add quantity.', 'warning'); return; }
+  _dqModal = { id: id, returnFocus: document.activeElement };
+  document.getElementById('dq-sub').textContent = _dealLabel(d);
+  const q = document.getElementById('dq-qty');
+  q.value = Number(suggest) > 0 ? Math.round(Number(suggest) * 1000) / 1000 : '';
+  document.getElementById('dq-date').value = _localDateInputStr(new Date());
+  document.getElementById('dq-note').value = '';
+  dqPreview();
+  m.style.display = 'flex';
+  setTimeout(function() { try { q.focus(); q.select(); } catch (e) {} }, 30);
+}
+function dqPreview() {
+  const el = document.getElementById('dq-preview'), d = _dqModal ? _dealById(_dqModal.id) : null;
+  if (!el || !d) return;
+  const st = _dealStats(d), q = parseFloat(document.getElementById('dq-qty').value);
+  const ok = !isNaN(q) && q > 0, add = ok ? q : 0;
+  el.innerHTML = 'Bought <b>' + esc(_mtStr(st.bought)) + '</b>' + (ok ? ' → <b>' + esc(_mtStr(st.bought + add)) + '</b>' : '') + ' MT · left to lift <b>' + esc(_mtStr(st.remaining)) + '</b>' + (ok ? ' → <b>' + esc(_mtStr(st.remaining + add)) + '</b>' : '') +
+    ' MT · free to plan <b>' + esc(_mtStr(st.available)) + '</b>' + (ok ? ' → <b>' + esc(_mtStr(st.available + add)) + '</b>' : '') + ' MT';
+}
+function closeDqModal() {
+  const was = _dqModal; _dqModal = null;
+  const m = document.getElementById('dq-modal'); if (m) m.style.display = 'none';
+  try { if (was && was.returnFocus && was.returnFocus.focus && document.contains(was.returnFocus)) was.returnFocus.focus(); } catch (e) {}
+}
+document.addEventListener('keydown', function(e) { if (_dqModal && e.key === 'Escape') { e.preventDefault(); closeDqModal(); } });
+function dqConfirm() {
+  if (!_dqModal || isTrader()) return;
+  const d = _dealById(_dqModal.id);
+  if (!d) { showToast('That deal was removed meanwhile — nothing was added.', 'warning', 6000); closeDqModal(); renderDeals(); return; }
+  const q = Math.round(parseFloat(document.getElementById('dq-qty').value) * 1000) / 1000;
+  if (isNaN(q) || q <= 0) { alert('Enter the additional quantity (MT), greater than 0.'); return; }
+  const date = document.getElementById('dq-date').value || _localDateInputStr(new Date());
+  const note = (document.getElementById('dq-note').value || '').trim();
+  const adds = _dealAdds(d).slice();
+  adds.push({ id: 'add_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), qty: q, date: date, note: note, at: Date.now() });
+  d.adds = adds; d.qty = Math.round(((Number(d.qty) || 0) + q) * 1000) / 1000; _touchDeal(d);
+  saveLoadingDeals();
+  closeDqModal();
+  renderDeals(); renderLoadingList(); _ldRefreshDealSelect();
+  if (typeof _refreshInventoryIfShown === 'function') _refreshInventoryIfShown();
+  showToast(_mtStr(q) + ' MT added to ' + _dealShort(d) + ' — bought is now ' + _mtStr(d.qty) + ' MT.', 'success');
+}
+function dealRemoveAdd(dealId, addId) {
+  if (isTrader()) return;
+  const d = _dealById(dealId); if (!d) return;
+  const a = _dealAdds(d).find(function(x) { return x.id === addId; });
+  if (!a) return;
+  if (!confirm('Remove the additional ' + _mtStr(a.qty) + ' MT' + (a.date ? ' of ' + _dealDateStr(a.date) : '') + ' from this deal? Bought goes back to ' + _mtStr((Number(d.qty) || 0) - Number(a.qty)) + ' MT.')) return;
+  d.adds = _dealAdds(d).filter(function(x) { return x.id !== addId; });
+  d.qty = Math.max(0, Math.round(((Number(d.qty) || 0) - Number(a.qty)) * 1000) / 1000); _touchDeal(d);
+  saveLoadingDeals(); renderDeals(); renderLoadingList(); _ldRefreshDealSelect();
+  if (typeof _refreshInventoryIfShown === 'function') _refreshInventoryIfShown();
+}
 function saveLoadingDeals() { return saveLoadingRecords(); } // same local store + the shared workspace
 function _refreshDealsIfShown() { if (_currentPage === 'deals') renderDeals(); }
 function dealToggleForm(show) {
@@ -10751,6 +10840,7 @@ function dealSubmit() {
       const linked = oldGrade !== data.grade ? _dealLoadings(d.id) : [];
       if (linked.length && !confirm(linked.length + ' ' + oldGrade + ' loading(s) lift from this deal. Change it to ' + data.grade + ' and unlink them?')) return;
       linked.forEach(function(r) { _loadingDropDeal(r, d.id); _touchLoading(r); });
+      data.qty = Math.round((data.qty + _dealAddsTotal(d)) * 1000) / 1000; // the form holds the first purchase
       Object.assign(d, data); _touchDeal(d);
     }
   } else {
@@ -10770,7 +10860,7 @@ function dealEdit(id) {
   document.getElementById('dl-supplier').value = d.supplier || '';
   document.getElementById('dl-terminal').value = d.terminal || '';
   document.getElementById('dl-grade').value = d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
-  document.getElementById('dl-qty').value = d.qty || '';
+  document.getElementById('dl-qty').value = (_dealAdds(d).length ? _dealBaseQty(d) : d.qty) || '';
   document.getElementById('dl-date').value = d.date || '';
   const mEl = document.getElementById('dl-month');
   if (mEl) { mEl.value = _dealMonth(d); if (d.month && d.date && String(d.date).slice(0, 7) !== d.month) mEl.dataset.manual = '1'; else delete mEl.dataset.manual; }
@@ -10834,6 +10924,14 @@ function _dealCardHtml(d, operator, inGroup) {
   if (st.remaining <= 0 && inGroup) warn = '<div class="deal-warn">This purchase is fully lifted' + (st.remaining < 0 ? ' — ' + esc(_mtStr(-st.remaining)) + ' MT more than its ' + esc(_mtStr(st.bought)) + ' MT, counted against the other purchase in the total above' : '') + '.</div>';
   else if (st.remaining <= 0) warn = '<div class="deal-warn bad">Exhausted — the whole deal has been lifted' + (st.remaining < 0 ? ' (' + _mtStr(-st.remaining) + ' MT over the quantity bought)' : '') + '.</div>';
   else if (st.available < 0) warn = '<div class="deal-warn">Scheduled loadings exceed what is left by <b>' + esc(_mtStr(-st.available)) + ' MT</b> — a loading will come up short, or a new deal is needed.</div>';
+  // one tap to top the deal up by what is missing (a purchase inside a combined card: offered on that card)
+  const sf = operator && !closed && !inGroup ? _dealShortfall(d) : null;
+  if (sf && warn) warn = warn.replace(/<\/div>$/, _dealShortBtn(sf) + '</div>');
+  const adds = _dealAdds(d), addsTot = _dealAddsTotal(d);
+  const addsHtml = adds.length ? '<div class="deal-adds"><span class="deal-adds-l">Additional quantities</span>' + adds.map(function(a) {
+    return '<span class="deal-add" data-add-id="' + esc(a.id) + '"><b>+' + esc(_mtStr(a.qty)) + ' MT</b>' + (a.date ? ' · ' + esc(_dealDateStr(a.date)) : '') + (a.note ? ' · ' + esc(a.note) : '') +
+      (operator && !closed ? '<button class="deal-add-x" onclick="dealRemoveAdd(\'' + escJs(d.id) + '\', \'' + escJs(a.id) + '\')" title="Remove this additional quantity" aria-label="Remove this additional quantity">×</button>' : '') + '</span>';
+  }).join('') + '</div>' : '';
   const ldMap = _bargeColorMap();
   const lr = _dealLiftingRows(d);
   const liftById = {}; lr.lifted.forEach(function(x) { liftById[x.rec.id] = x; });
@@ -10857,7 +10955,7 @@ function _dealCardHtml(d, operator, inGroup) {
     linkable.map(function(r) { return '<option value="' + esc(r.id) + '">' + esc(fmt24(new Date(r.startAt)) + ' · ' + (_ldBargeLabel(r) || '') + ' · ' + (r.terminal || '') + ' · ' + _mtStr(r.completed && r.blQty != null ? r.blQty : r.qty) + ' MT' + (r.completed ? ' (lifted)' : '')) + '</option>'; }).join('') + '</select>' : '';
   const actions = operator ? (closed
     ? '<button class="btn btn-secondary btn-sm" onclick="dealReopen(\'' + escJs(d.id) + '\')">Reopen</button>'
-    : '<button class="btn btn-secondary btn-sm" onclick="dealEdit(\'' + escJs(d.id) + '\')">Edit</button><button class="btn btn-secondary btn-sm" onclick="dealClose(\'' + escJs(d.id) + '\')" title="No more loadings lift from it; the history stays">Close deal</button>') +
+    : '<button class="btn btn-secondary btn-sm deal-add-btn" onclick="dealAddQtyPrompt(\'' + escJs(d.id) + '\')" title="Bought more on this deal? Add the extra quantity — as often as needed">+ Add quantity</button><button class="btn btn-secondary btn-sm" onclick="dealEdit(\'' + escJs(d.id) + '\')">Edit</button><button class="btn btn-secondary btn-sm" onclick="dealClose(\'' + escJs(d.id) + '\')" title="No more loadings lift from it; the history stays">Close deal</button>') +
     '<button class="btn btn-secondary btn-sm" onclick="dealDelete(\'' + escJs(d.id) + '\')" title="Remove">Remove</button>' : '';
   // inside a supplier's combined card a purchase is named by the bulk quantity bought
   return '<div class="card deal-card' + (closed ? ' deal-closed' : '') + (inGroup ? ' deal-sub' : '') + '" data-deal-id="' + esc(d.id) + '">' +
@@ -10869,13 +10967,14 @@ function _dealCardHtml(d, operator, inGroup) {
       (d.notes ? '<span class="deal-meta">— ' + esc(d.notes) + '</span>' : '') + '</div>' +
     warn +
     '<div class="deal-nums">' +
-      '<div class="deal-num"><div class="deal-num-l">Bought</div><div class="deal-num-v">' + esc(_mtStr(st.bought)) + '</div><div class="deal-num-d">MT</div></div>' +
+      '<div class="deal-num"><div class="deal-num-l">Bought</div><div class="deal-num-v">' + esc(_mtStr(st.bought)) + '</div><div class="deal-num-d">MT' + (adds.length ? ' · ' + esc(_mtStr(_dealBaseQty(d))) + ' + ' + esc(_mtStr(addsTot)) + ' added' : '') + '</div></div>' +
       '<div class="deal-num"><div class="deal-num-l">Lifted</div><div class="deal-num-v">' + esc(_mtStr(st.lifted)) + '</div><div class="deal-num-d">' + st.liftings + ' loading' + (st.liftings === 1 ? '' : 's') + ' · per BL</div></div>' +
       '<div class="deal-num"><div class="deal-num-l">Left to lift</div><div class="deal-num-v ' + (st.remaining <= 0 ? 'bad' : 'good') + '">' + esc(_mtStr(st.remaining)) + '</div><div class="deal-num-d">bought − lifted</div></div>' +
       '<div class="deal-num"><div class="deal-num-l">Scheduled</div><div class="deal-num-v' + (st.committed ? ' warn' : '') + '">' + esc(_mtStr(st.committed)) + '</div><div class="deal-num-d">loadings not yet completed</div></div>' +
       '<div class="deal-num"><div class="deal-num-l">Free to plan</div><div class="deal-num-v ' + (st.available < 0 ? 'bad' : '') + '">' + esc(_mtStr(st.available)) + '</div><div class="deal-num-d">left − scheduled</div></div>' +
     '</div>' +
     '<div class="deal-bar" title="' + esc(Math.round(liftedPct) + '% lifted, ' + Math.round(commPct) + '% scheduled') + '"><i class="lifted' + (grade === 'LSMGO' ? ' m' : '') + '" style="width:' + liftedPct.toFixed(1) + '%"></i><i class="committed" style="width:' + commPct.toFixed(1) + '%"></i></div>' +
+    addsHtml +
     (rows.length ? '<div class="deal-tbl-wrap"><table class="deal-tbl"><thead><tr><th>BL date / planned</th><th>Barge</th><th>Terminal</th><th class="n">Planned MT</th><th class="n">BL qty MT</th><th class="n">Left after MT</th><th>Status</th>' + (operator ? '<th class="deal-act"></th>' : '') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>'
       : '<div class="deal-meta">No loading lifts from this deal yet — schedule one on the Loading page (it links automatically) or link an existing one below.</div>') +
     '<div class="deal-foot">' + linkSel + '<span style="flex:1"></span>' +
@@ -10895,6 +10994,7 @@ function _dealReportData(id) {
     ['Supplier', d.supplier || ''], ['Reference', d.ref || '—'], ['Grade', grade], ['Terminal', d.terminal || '—'],
     ['Deal date', d.date ? _dealDateStr(d.date) : '—'], ['Deal done month', _dealMonthStr(_dealMonth(d), true) || '—'], ['Status', d.status === 'closed' ? 'Closed' : 'Open'],
   ];
+  if (_dealAdds(d).length) head.push(['Additional quantities', _mtStr(_dealBaseQty(d)) + ' MT bought first; ' + _dealAdds(d).map(function(a) { return '+' + _mtStr(a.qty) + ' MT' + (a.date ? ' on ' + _dealDateStr(a.date) : ''); }).join(', ')]);
   const sums = [['Bought', st.bought], ['Lifted', st.lifted], ['Left to lift', st.remaining], ['Scheduled', st.committed], ['Free to plan', st.available]];
   // a loading split over two deals shows its share of this deal, and says where the rest came from
   const lifted = lr.lifted.map(function(x, i) {
@@ -11009,7 +11109,7 @@ function _dealSupplierGroups() {
     g.bought += st.bought; g.lifted += st.lifted; g.remaining += st.remaining; g.committed += st.committed; g.available += st.available;
   });
   return Object.values(map).map(function(g) {
-    ['bought', 'lifted', 'remaining', 'committed', 'available'].forEach(function(k) { g[k] = r3(g[k]); });
+    ['bought', 'lifted', 'remaining', 'committed', 'available'].forEach(function(k) { g[k] = r3(g[k]) || 0; });
     g.months.sort();
     return g;
   }).sort(function(a, b) { return a.supplier.localeCompare(b.supplier) || a.grade.localeCompare(b.grade); });
@@ -11048,6 +11148,8 @@ function _dealGroupHtml(g, operator) {
   let warn = '';
   if (g.remaining <= 0) warn = '<div class="deal-warn bad">Exhausted — everything bought from ' + esc(g.supplier) + ' has been lifted' + (g.remaining < 0 ? ' (' + esc(_mtStr(-g.remaining)) + ' MT over)' : '') + '.</div>';
   else if (g.available < 0) warn = '<div class="deal-warn">Scheduled loadings exceed what is left by <b>' + esc(_mtStr(-g.available)) + ' MT</b> — a loading will come up short, or a new deal is needed.</div>';
+  const sf = operator ? _dealShortfall(g.deals[0]) : null;
+  if (sf && warn) warn = warn.replace(/<\/div>$/, _dealShortBtn(sf) + '</div>');
   const parts = g.deals.map(function(d) { const st = _dealStats(d), m = _dealMonth(d); return '<b>' + esc(_mtStr(st.bought)) + ' MT</b>' + (m ? ' (' + esc(_dealMonthStr(m)) + ')' : '') + ' — ' + esc(_mtStr(st.remaining)) + ' left'; });
   return '<div class="card deal-group" data-deal-group="' + esc(_dealSupplierKey(g.deals[0]) + '|' + g.grade) + '" style="--g:' + gc + '">' +
     '<div class="deal-head"><span class="deal-name">' + esc(g.supplier) + '</span>' +
@@ -11170,6 +11272,7 @@ function renderLoadingList() {
           + '<div style="font-size:13px;font-weight:700;color:var(--ink);' + (r.completed ? 'text-decoration:line-through' : '') + '">' + esc(r.terminal || '—') + '</div>'
           + '<div style="font-size:11px;color:var(--sub);margin-top:1px">' + (Number(r.qty) || 0).toLocaleString() + ' MT' + (r.completed && r.blQty != null ? ' planned · <b>BL ' + Number(r.blQty).toLocaleString() + ' MT</b>' + (r.blDate ? ' · BL date ' + esc(_dealDateStr(r.blDate)) : '') : '') + (r.notes ? ' · ' + esc(r.notes) : '') + '</div>'
           + (r.dealId ? '<div class="ld-deal-line" style="font-size:10.5px;color:var(--muted);margin-top:1px">Deal: ' + (_dealById(r.dealId) ? esc(_loadingDealTxt(r)) : 'removed — link it again on the Loading Deals page') + '</div>' : '')
+          + (function() { const sfl = !r.completed && r.dealId && !isTrader() ? _dealShortfall(_dealById(r.dealId)) : null; return sfl ? '<div class="ld-deal-short" style="font-size:10.5px;color:var(--amber);font-weight:600;margin-top:3px">The deal is ' + esc(_mtStr(sfl.qty)) + ' MT short for its scheduled loadings.' + _dealShortBtn(sfl) + '</div>' : ''; })()
           + (_xferMovedNote(r) ? '<div class="ld-moved" style="font-size:10.5px;color:var(--xfer);margin-top:1px">' + esc(_xferMovedNote(r)) + '</div>' : '')
           + (r.surveyor ? '<div style="font-size:10.5px;color:var(--muted);margin-top:1px;display:flex;align-items:center;gap:4px"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Surveyor: ' + esc(r.surveyor) + '</div>' : '')
         + '</div>'
@@ -29141,6 +29244,30 @@ async function init() {
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button class="btn btn-secondary" onclick="closeBlModal()">Cancel</button>
         <button class="btn btn-primary" id="bl-confirm-btn" onclick="blConfirm()">Mark Completed</button>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- Additional quantity on a loading deal: bought more on the same deal -->
+<div id="dq-modal" style="display:none;position:fixed;inset:0;background:var(--overlay);backdrop-filter:blur(4px);z-index:9650;align-items:center;justify-content:center" onclick="if(event.target===this)closeDqModal()">
+  <div role="dialog" aria-modal="true" aria-labelledby="dq-title" style="background:var(--surface);border-radius:16px;width:min(460px,96vw);box-shadow:0 24px 64px rgba(0,0,0,.28);overflow:hidden">
+    <div style="background:linear-gradient(135deg,var(--ink-solid),var(--pg-loading));color:#fff;padding:16px 20px;display:flex;align-items:center;justify-content:space-between">
+      <div>
+        <div style="font-size:15px;font-weight:700;font-family:DM Sans,sans-serif" id="dq-title">Add quantity to the deal</div>
+        <div style="font-size:11px;opacity:.65;margin-top:2px" id="dq-sub"></div>
+      </div>
+      <button onclick="closeDqModal()" aria-label="Close" style="background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);color:#fff;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center">×</button>
+    </div>
+    <div style="padding:20px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="field"><label for="dq-qty">Additional quantity (MT)</label><input type="number" id="dq-qty" min="0" step="any" inputmode="decimal" oninput="dqPreview()" onkeydown="if(event.key==='Enter'){event.preventDefault();dqConfirm();}"></div>
+        <div class="field"><label for="dq-date">Date</label><input type="date" id="dq-date" onkeydown="if(event.key==='Enter'){event.preventDefault();dqConfirm();}"></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label for="dq-note">Note (optional)</label><input type="text" id="dq-note" maxlength="120" placeholder="e.g. top-up agreed with the supplier" onkeydown="if(event.key==='Enter'){event.preventDefault();dqConfirm();}"></div>
+      <div id="dq-preview" style="font-size:11.5px;color:var(--sub);margin:10px 0 16px;line-height:1.5"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-secondary" onclick="closeDqModal()">Cancel</button>
+        <button class="btn btn-primary" id="dq-confirm-btn" onclick="dqConfirm()">Add quantity</button>
       </div>
     </div>
   </div>
