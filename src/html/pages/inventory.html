@@ -9,6 +9,8 @@
     </div>
     <div class="page-actions">
       <button class="btn btn-secondary btn-sm" onclick="renderInventory()" title="Work the figures out again">Refresh</button>
+      <button class="btn btn-primary btn-sm" id="inv-pdf-btn" onclick="invDownload('pdf',this)" title="The stock position and its three lists, as a PDF">Download PDF</button>
+      <button class="btn btn-secondary btn-sm" id="inv-xlsx-btn" onclick="invDownload('xlsx',this)" title="The stock position and its three lists, as an Excel file">Download Excel</button>
     </div>
   </div>
   <div id="inv-body"></div>

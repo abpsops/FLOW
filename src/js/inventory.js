@@ -172,4 +172,56 @@ function renderInventory() {
   h += '<div class="inv-foot">Worked out ' + esc(fmt24(d.at)) + ' from the live ROB, Loading Deals and Vessel Nominations. What was already supplied is not taken off again — it has left the ROB. A loading is counted once: on its deal until it is marked Completed, then in the ROB once the reload is recorded on the barge. Barge buffers are not deducted.</div>';
   el.innerHTML = h;
 }
+/* ── Download (PDF / Excel) — the page's figures as a document, in the report look ──
+   The same _invData() the page shows, worked out at the moment of the download: the stock
+   position per grade, then the three lists behind it. Nothing is stored. */
+function _invDoc() {
+  const d = _invData(), V = d.grades.VLSFO, L = d.grades.LSMGO, c = _YP.navy, lt = _YP.panel;
+  const when = fmt24(d.at).replace(/\s{2,}/, ' ');
+  const pc = function(o) { return o.total > 0 ? (Math.round(o.sold / o.total * 1000) / 10).toLocaleString('en-US') + '% of the stock is sold' : (o.sold > 0 ? 'sold with no stock' : 'no stock'); };
+  const tile = function(name, o) {
+    return [{ l: name + ' total stock MT', v: _mtStr(o.total), n: 'ROB ' + _mtStr(o.rob) + ' + deals ' + _mtStr(o.dealLeft) },
+      { l: name + (o.unsold < 0 ? ' oversold MT' : ' unsold MT'), v: _mtStr(Math.abs(o.unsold)), n: pc(o) }];
+  };
+  // the calculation, one line per step (a line that is nil for both grades is left out)
+  const calc = [['ROB on the barges', V.rob, L.rob], ['+ Left on open deals', V.dealLeft, L.dealLeft]];
+  if (V.transit > 0 || L.transit > 0) calc.push(['+ Loaded, not yet in the ROB', V.transit, L.transit]);
+  if (V.inRob > 0 || L.inRob > 0) calc.push(['- Already in the ROB (still on its deal)', V.inRob, L.inRob]);
+  calc.push(['= Total stock', V.total, L.total], ['- Sold: nominations to supply', V.sold, L.sold]);
+  const notes = [];
+  _INV_GRADES.forEach(function(g) {
+    const o = d.grades[g.key];
+    if (o.unsold < 0) notes.push(g.label + ' is oversold: ' + _mtStr(-o.unsold) + ' MT short.');
+    if (o.soldMin < o.sold) notes.push(g.label + ' ranges are counted at their maximum (at the minimums: ' + _mtStr(o.soldMin) + ' sold, ' + _mtStr(o.total - o.soldMin) + ' unsold).');
+    if (o.holdCount) notes.push(g.label + ': ' + o.holdCount + ' nomination' + (o.holdCount !== 1 ? 's' : '') + ' on hold (' + _mtStr(o.holdQty) + ' MT) included in sold.');
+  });
+  const mtCols = [{ t: 'VLSFO', w: 0.21, x: 16, k: 'mt' }, { t: 'LSMGO', w: 0.21, x: 16, k: 'mt' }];
+  const position = { t: 'Stock position', c: c, lt: lt, cols: [{ t: 'Calculation', w: 0.58, x: 44, b: 1 }].concat(mtCols), rows: calc, empty: 'No figure.',
+    totals: ['= Unsold' + (V.unsold < 0 || L.unsold < 0 ? ' (a minus figure is oversold)' : ''), _yrR3(V.unsold), _yrR3(L.unsold)],
+    note: notes.concat(['Sold is every nomination not yet supplied. What was already supplied is not taken off again: it has left the ROB.']).join(' ') };
+  const rob = { t: '1. ROB on the barges', c: c, lt: lt, cols: [{ t: 'Barge', w: 0.58, x: 44, b: 1 }].concat(mtCols),
+    rows: d.barges.map(function(b) { return [b.name, b.VLSFO, b.LSMGO]; }), empty: 'No barge is set up (Barge Fleet).', totals: ['Total', _yrR3(V.rob), _yrR3(L.rob)] };
+  const deals = { t: '2. Left on open deals', c: c, lt: lt,
+    cols: [{ t: 'Supplier', w: 0.18, x: 24, b: 1, wrap: 1 }, { t: 'Ref', w: 0.17, x: 18, wrap: 1 }, { t: 'Terminal', w: 0.15, x: 18, wrap: 1 }, { t: 'Grade', w: 0.08, x: 10 },
+      { t: 'Bought', w: 0.1, x: 14, k: 'mt' }, { t: 'Lifted', w: 0.11, x: 14, k: 'mt' }, { t: 'Left', w: 0.11, x: 14, k: 'mt', b: 1 }, { t: 'To load', w: 0.1, x: 14, k: 'mt' }],
+    rows: d.deals.slice().sort(function(a, b) { return (a.grade === b.grade ? 0 : (a.grade === 'VLSFO' ? -1 : 1)); }).map(function(x) { return [x.supplier || 'Deal', x.ref, x.terminal, x.grade, x.bought, x.lifted, x.left, x.scheduled]; }),
+    empty: 'No open deal (Loading Deals).',
+    note: d.deals.length ? 'Total left: VLSFO ' + _mtStr(V.dealLeft) + ' MT · LSMGO ' + _mtStr(L.dealLeft) + ' MT. Left is the quantity bought less what was lifted (BL quantity); "To load" is the part of it already scheduled to load. Closed deals are not counted.' : '' };
+  const remark = function(n) {
+    const out = [];
+    if (n.hold) out.push('ON HOLD' + (n.hold.reason ? ': ' + n.hold.reason : ''));
+    _INV_GRADES.forEach(function(g) { const q = n[g.key]; if (q.qty > 0 && q.min != null && q.min < q.qty) out.push(g.label + ' range ' + _fmtQtyRange(q.min, q.max != null ? q.max : q.qty)); });
+    return out.join(' · ');
+  };
+  const sold = { t: '3. Sold: nominations to supply', c: c, lt: lt,
+    cols: [{ t: '#', w: 0.04, x: 5 }, { t: 'Vessel', w: 0.22, x: 28, b: 1, wrap: 1 }, { t: 'ETA', w: 0.16, x: 18 }, { t: 'Barge', w: 0.1, x: 13 }, { t: 'VLSFO', w: 0.1, x: 14, k: 'mt' }, { t: 'LSMGO', w: 0.1, x: 14, k: 'mt' }, { t: 'Remarks', w: 0.28, x: 36, wrap: 1 }],
+    rows: d.noms.map(function(n, i) { return [i + 1, n.name, n.etaTxt || '', n.barge || '', n.VLSFO.qty > 0 ? n.VLSFO.qty : null, n.LSMGO.qty > 0 ? n.LSMGO.qty : null, remark(n)]; }),
+    empty: 'No nomination is waiting to be supplied: everything in stock is unsold.', totals: ['', 'Total sold', '', '', _yrR3(V.sold), _yrR3(L.sold), ''] };
+  return { title: 'Inventory — sold and unsold stock', sub: 'As at ' + when + ' · live ROB, Loading Deals and Vessel Nominations', file: 'FLOW_Inventory_' + _localDateInputStr(d.at), footer: 'FLOW · Inventory · ' + when,
+    landscape: false, tiles: tile('VLSFO', V).concat(tile('LSMGO', L)), sheets: [{ name: 'Inventory', sections: [position, rob, deals, sold] }] };
+}
+async function invDownload(kind, btn) {
+  let doc; try { doc = _invDoc(); } catch (e) { alert('Could not work out the inventory: ' + ((e && e.message) || e)); return; }
+  await _repDocBusy(btn, 'inventory download', function() { return kind === 'pdf' ? _repDocPdf(doc) : _repDocExcel(doc); });
+}
 function _refreshInventoryIfShown() { if (_currentPage === 'inventory') renderInventory(); }
