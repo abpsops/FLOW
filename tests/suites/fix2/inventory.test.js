@@ -156,6 +156,32 @@ const view = page => page.evaluate(() => {
     check('I2b the old completed loadings (ended days ago) are not added again', a.g.LSMGO.transit === 0 && near(a.g.LSMGO.total, 2647.171), a.g.LSMGO);
   });
 
+  await scenario('I2c a scheduled loading that slipped stays in the stock', async (openT) => {
+    const db = mkDb();
+    const A = await openT(db);
+    const s0 = await view(A.page);
+    // the 5,000 MT loading on FNSA 11 was planned to end 20 h ago and is not marked Completed; the ROB was
+    // typed in afterwards (a routine update) — the barge holds 2,042 MT, so it cannot have taken 5,000
+    await A.page.evaluate(() => {
+      const rec = _loadingRecords.find(x => x.id === 'l2');
+      rec.startAt = new Date(Date.now() - 32 * 3600000).toISOString(); rec.endAt = new Date(Date.now() - 20 * 3600000).toISOString(); rec.updatedAt = Date.now();
+      _manualROB['2_measured'] = { v: Date.now() - 3600000, m: Date.now() - 3600000 };
+    });
+    const a = await view(A.page);
+    const due = await A.page.evaluate(() => { const el = document.querySelector('[data-inv="VLSFO-due"]'); return { txt: el ? el.textContent : '', m: !!document.querySelector('[data-inv="LSMGO-due"]'), doc: _invDoc().sheets[0].sections[0] }; });
+    check('I2c ROB typed in after a loading that did not happen (barge at 2,042 MT, loading 5,000): nothing is taken off — total = ROB + left on deals (24,510.014)', a.g.VLSFO.inRob === 0 && near(a.g.VLSFO.due, 5000) && near(a.g.VLSFO.rob, s0.g.VLSFO.rob) && near(a.g.VLSFO.dealLeft, 22099.258) && near(a.g.VLSFO.total, 24510.014) && a.shown.vt === '24,510.014' && !/Already in the ROB/.test(a.cardV), [a.g.VLSFO, a.cardV]);
+    check('I2c the page says which loading is counted as still to load', /Scheduled loading not marked Completed: FNSA 11 5,000 MT \(planned \d{2} \w{3}\) — counted as still to load/.test(due.txt) && !due.m &&
+      JSON.stringify(due.doc.rows.map(x => x[0])) === JSON.stringify(['ROB on the barges', '+ Left on open deals', '= Total stock', '- Sold: nominations to supply']) && /VLSFO scheduled loading not marked Completed: FNSA 11 5,000 MT/.test(due.doc.note), due);
+    // the same, but the barge now holds the cargo (ROB typed in as 6,900 after the loading): it is in the ROB
+    await A.page.evaluate(() => { const i = document.getElementById('b2-vrob'); if (i) { i.value = '6900'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); } (_bargeConfig || []).forEach(b => { if (b.id === 2) b.vrob = 6900; }); _manualROB['2_measured'] = { v: Date.now(), m: Date.now() - 3600000 }; });
+    const b = await view(A.page);
+    check('I2c ROB typed in after the loading and the barge holds it (6,900 MT): "Already in the ROB" −5,000, so it is not counted twice', b.g.VLSFO.inRob === 5000 && b.g.VLSFO.due === 0 && near(b.g.VLSFO.total, b.g.VLSFO.rob + 22099.258 - 5000) && /Already in the ROB/.test(b.cardV) && /FNSA 11 5,000/.test(b.cardV) && /Mark it Completed \(Loading\)/.test(b.cardV), [b.g.VLSFO, b.cardV]);
+    // a ROB typed in while the loading was still under way says nothing about it
+    await A.page.evaluate(() => { const rec = _loadingRecords.find(x => x.id === 'l2'); rec.endAt = new Date(Date.now() - 600000).toISOString(); _manualROB['2_measured'] = { v: Date.now() - 3600000, m: 0 }; });
+    const c = await view(A.page);
+    check('I2c a ROB typed in before the planned end does not take the loading off', c.g.VLSFO.inRob === 0 && near(c.g.VLSFO.due, 5000) && near(c.g.VLSFO.total, c.g.VLSFO.rob + 22099.258), c.g.VLSFO);
+  });
+
   await scenario('I3 oversold', async (openT) => {
     const db = mkDb();
     const A = await openT(db);

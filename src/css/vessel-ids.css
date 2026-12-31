@@ -177,6 +177,7 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .inv-op.eq{color:var(--g);background:var(--g-lt)}
 .inv-calc tr.inv-sum td{border-bottom:2px solid var(--g-bd);background:var(--g-lt);color:var(--g)}
 .inv-calc tr.inv-gap td{background:var(--purple-lt)}
+.inv-due{margin-top:4px;color:var(--amber);font-weight:600}
 .inv-calc tr.inv-res td{color:var(--green);background:var(--green-lt);border-bottom-color:var(--green-bd)}
 .inv-calc tr.inv-res .inv-op.eq{color:#fff;background:var(--green)}
 .inv-calc tr.inv-res.bad td{color:var(--red);background:var(--red-lt);border-bottom-color:var(--red-bd)}
