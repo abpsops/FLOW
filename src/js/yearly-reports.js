@@ -12,7 +12,7 @@
    already holds — nothing is typed in for it. Volumes per month (the
    Bunker Quantity series, historical months included), deliveries, ports,
    barges, laycan performance and disputes (Delivery Log), nominated vs
-   actual, vessels, agents, cargo loaded and loading deals.
+   actual, vessels, cargo loaded and loading deals.
 
    Both are described as a "document" (title, tiles, notes, sections of
    rows) and drawn by one PDF writer and one Excel writer below.
@@ -287,12 +287,10 @@ function _ypData(yr) {
     recs.forEach(function(r) { const q = Number(r[x[1]]); if (q > 0) { n++; nom += q; act += _recActQty(r, x[2]); } });
     return { grade: x[0], n: n, nom: nom, act: act };
   });
-  // 7. vessels · 8. agents
+  // 8. vessels
   D.vessels = _ypGroup(recs, function(r) { return _normVesselKey(r.vessel || r.name || ''); }, function(r) { return String(r.vessel || r.name || '—').trim(); });
   D.repeat = D.vessels.filter(function(g) { return g.n > 1; }).length;
-  D.agents = _ypGroup(recs, function(r) { return _supAgent(r).toUpperCase(); }, _supAgent);
-  D.noAgent = recs.filter(function(r) { return !_supAgent(r); }).length;
-  // 9. cargo loaded (completed loadings by BL date) · 10. loading deals
+  // 9. cargo loaded (completed loadings by BL date) · 12. loading deals
   D.loadMonths = []; D.load = { n: 0, v: 0, m: 0 };
   const sup = {}, term = {};
   if (typeof _ldMonthReportData === 'function') for (let m = 0; m < 12; m++) {
@@ -383,18 +381,16 @@ function _ypDoc(yr) {
     rows: nomAct.map(function(x) { return [x.grade, x.n, x.nom, x.act, _yrR3(x.act - x.nom), _yrPct(x.act, x.nom)]; }), empty: 'No delivery with a nominated quantity.' }));
   S.push(sec({ t: '8. Vessels — the ten largest receivers', cols: qCols('Vessel'), rows: qRows(D.vessels, 10), empty: 'No delivery recorded.',
     note: D.vessels.length > 10 ? (D.vessels.length - 10) + ' more vessel' + (D.vessels.length - 10 === 1 ? '' : 's') + ' not shown.' : '' }));
-  S.push(sec({ t: '9. Agents', cols: qCols('Agent'), rows: qRows(D.agents, 10), empty: 'No agent is recorded on the deliveries of ' + yr + '.',
-    note: D.noAgent && D.n ? D.noAgent + ' of ' + D.n + ' deliveries have no agent recorded.' : '' }));
   const loadTot = D.load.v + D.load.m;
   const lCols = function(first) { return [{ t: first, w: 0.28, x: 28, b: 1, wrap: 1 }, { t: 'Liftings', w: 0.1, x: 11, k: 'int' }, { t: 'VLSFO', w: 0.14, x: 15, k: 'mt' }, { t: 'LSMGO', w: 0.13, x: 15, k: 'mt' }, { t: 'Total', w: 0.14, x: 15, k: 'mt', b: 1 }, share(0.21)]; };
   const lRows = function(list) { return list.map(function(g) { return [g.key || g.name, g.n, g.v, g.m, g.v + g.m, _yrPct(g.v + g.m, loadTot)]; }); };
   const lTot = ['Total', D.load.n, _yrR3(D.load.v), _yrR3(D.load.m), _yrR3(loadTot), ''];
-  S.push(sec({ t: '10. Cargo loaded, month by month', cols: lCols('Month'), rows: lRows(D.loadMonths), totals: D.load.n ? lTot : null, empty: 'No completed loading in ' + yr + '.',
+  S.push(sec({ t: '9. Cargo loaded, month by month', cols: lCols('Month'), rows: lRows(D.loadMonths), totals: D.load.n ? lTot : null, empty: 'No completed loading in ' + yr + '.',
     viz: D.load.n ? [{ type: 'cols', h: 36, unit: 'MT', peak: 1, cats: D.loadMonths.map(function(x) { return mon3(x.name); }),
       series: [{ name: 'VLSFO', c: P.blue, vals: D.loadMonths.map(function(x) { return x.v; }) }, { name: 'LSMGO', c: P.amber, vals: D.loadMonths.map(function(x) { return x.m; }) }] }] : [] }));
-  S.push(sec({ t: '11. Cargo loaded, by supplier', cols: lCols('Supplier'), rows: lRows(D.loadSup), totals: D.load.n ? lTot : null, empty: 'No completed loading in ' + yr + '.' }));
-  S.push(sec({ t: '12. Cargo loaded, by terminal', cols: lCols('Terminal'), rows: lRows(D.loadTerm), totals: D.load.n ? lTot : null, empty: 'No completed loading in ' + yr + '.' }));
-  S.push(sec({ t: '13. Loading deals of ' + yr,
+  S.push(sec({ t: '10. Cargo loaded, by supplier', cols: lCols('Supplier'), rows: lRows(D.loadSup), totals: D.load.n ? lTot : null, empty: 'No completed loading in ' + yr + '.' }));
+  S.push(sec({ t: '11. Cargo loaded, by terminal', cols: lCols('Terminal'), rows: lRows(D.loadTerm), totals: D.load.n ? lTot : null, empty: 'No completed loading in ' + yr + '.' }));
+  S.push(sec({ t: '12. Loading deals of ' + yr,
     cols: [{ t: 'Supplier', w: 0.18, x: 24, b: 1, wrap: 1 }, { t: 'Ref / month', w: 0.15, x: 18, wrap: 1 }, { t: 'Grade', w: 0.08, x: 10 }, { t: 'Bought', w: 0.11, x: 14, k: 'mt' }, { t: 'Lifted', w: 0.12, x: 14, k: 'mt' }, { t: 'Left to lift', w: 0.12, x: 14, k: 'mt', b: 1 },
       { t: 'Lifted %', w: 0.17, x: 10, r: 1, bar: 1, track: 1 }, { t: 'Status', w: 0.07, x: 10 }],
     rows: D.deals.map(function(d) { return [d.supplier, [d.ref, d.month].filter(Boolean).join(' · '), d.grade, d.bought, d.lifted, d.left, _yrPct(d.lifted, d.bought), d.status]; }), empty: 'No loading deal dated ' + yr + '.',
