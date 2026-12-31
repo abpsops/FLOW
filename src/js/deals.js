@@ -535,7 +535,7 @@ function dealUnlinkLoading(loadingId, dealId) {
   _touchLoading(rec);
   saveLoadingRecords(); renderDeals(); renderLoadingList();
 }
-function _dealCardHtml(d, operator) {
+function _dealCardHtml(d, operator, inGroup) {
   const st = _dealStats(d);
   const grade = d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO';
   const gc = grade === 'LSMGO' ? 'var(--fuel-m)' : 'var(--fuel-v)', gbg = grade === 'LSMGO' ? 'var(--fuel-m-lt)' : 'var(--fuel-v-lt)';
@@ -543,7 +543,8 @@ function _dealCardHtml(d, operator) {
   const pct = function(x) { return st.bought > 0 ? Math.max(0, Math.min(100, x / st.bought * 100)) : 0; };
   const liftedPct = pct(st.lifted), commPct = Math.min(100 - liftedPct, pct(st.committed));
   let warn = '';
-  if (st.remaining <= 0) warn = '<div class="deal-warn bad">Exhausted — the whole deal has been lifted' + (st.remaining < 0 ? ' (' + _mtStr(-st.remaining) + ' MT over the quantity bought)' : '') + '.</div>';
+  if (st.remaining <= 0 && inGroup) warn = '<div class="deal-warn">This purchase is fully lifted' + (st.remaining < 0 ? ' — ' + esc(_mtStr(-st.remaining)) + ' MT more than its ' + esc(_mtStr(st.bought)) + ' MT, counted against the other purchase in the total above' : '') + '.</div>';
+  else if (st.remaining <= 0) warn = '<div class="deal-warn bad">Exhausted — the whole deal has been lifted' + (st.remaining < 0 ? ' (' + _mtStr(-st.remaining) + ' MT over the quantity bought)' : '') + '.</div>';
   else if (st.available < 0) warn = '<div class="deal-warn">Scheduled loadings exceed what is left by <b>' + esc(_mtStr(-st.available)) + ' MT</b> — a loading will come up short, or a new deal is needed.</div>';
   const ldMap = _bargeColorMap();
   const lr = _dealLiftingRows(d);
@@ -570,9 +571,10 @@ function _dealCardHtml(d, operator) {
     ? '<button class="btn btn-secondary btn-sm" onclick="dealReopen(\'' + escJs(d.id) + '\')">Reopen</button>'
     : '<button class="btn btn-secondary btn-sm" onclick="dealEdit(\'' + escJs(d.id) + '\')">Edit</button><button class="btn btn-secondary btn-sm" onclick="dealClose(\'' + escJs(d.id) + '\')" title="No more loadings lift from it; the history stays">Close deal</button>') +
     '<button class="btn btn-secondary btn-sm" onclick="dealDelete(\'' + escJs(d.id) + '\')" title="Remove">Remove</button>' : '';
-  return '<div class="card deal-card' + (closed ? ' deal-closed' : '') + '" data-deal-id="' + esc(d.id) + '">' +
-    '<div class="deal-head"><span class="deal-name">' + esc(d.supplier || 'Deal') + '</span>' +
-      '<span class="deal-pill" style="background:' + gbg + ';color:' + gc + '">' + esc(grade) + '</span>' +
+  // inside a supplier's combined card a purchase is named by the bulk quantity bought
+  return '<div class="card deal-card' + (closed ? ' deal-closed' : '') + (inGroup ? ' deal-sub' : '') + '" data-deal-id="' + esc(d.id) + '">' +
+    '<div class="deal-head"><span class="deal-name">' + (inGroup ? '<span class="deal-sub-l">Bulk purchase</span>' + esc(_mtStr(st.bought)) + ' MT' : esc(d.supplier || 'Deal')) + '</span>' +
+      (inGroup ? '' : '<span class="deal-pill" style="background:' + gbg + ';color:' + gc + '">' + esc(grade) + '</span>') +
       (_dealMonth(d) ? '<span class="deal-pill deal-month" title="Deal done month">' + esc(_dealMonthStr(_dealMonth(d)).toUpperCase()) + '</span>' : '') +
       (closed ? '<span class="deal-pill" style="background:var(--surface2);color:var(--sub)">CLOSED</span>' : '') +
       '<span class="deal-meta">' + esc([d.ref ? 'Ref ' + d.ref : '', d.date ? _dealDateStr(d.date) : '', d.terminal ? 'Lifted at ' + d.terminal : ''].filter(Boolean).join(' · ')) + '</span>' +
@@ -724,6 +726,14 @@ function _dealSupplierGroups() {
     return g;
   }).sort(function(a, b) { return a.supplier.localeCompare(b.supplier) || a.grade.localeCompare(b.grade); });
 }
+// What is left to lift on the open deals, per grade — a supplier's purchases of a grade counted
+// together, so a purchase lifted past its quantity takes the excess off that supplier's other one.
+function _dealsLeftNet() {
+  const out = { VLSFO: 0, LSMGO: 0 };
+  _dealSupplierGroups().forEach(function(g) { out[g.grade] += Math.max(0, g.remaining); });
+  out.VLSFO = Math.round(out.VLSFO * 1000) / 1000; out.LSMGO = Math.round(out.LSMGO * 1000) / 1000;
+  return out;
+}
 function _dealSupplierHtml() {
   const gs = _dealSupplierGroups();
   if (!gs.length) return '';
@@ -739,14 +749,44 @@ function _dealSupplierHtml() {
     }).join('') + '</tbody></table></div></div>';
 }
 
+/* A supplier with more than one open purchase of a grade is shown as ONE deal: the quantities of
+   its purchases added up on top (bought, lifted, left to lift, scheduled, free to plan), and each
+   purchase inside it under the bulk quantity bought, with its own liftings and buttons. */
+function _dealGroupHtml(g, operator) {
+  const gc = g.grade === 'LSMGO' ? 'var(--fuel-m)' : 'var(--fuel-v)', gbg = g.grade === 'LSMGO' ? 'var(--fuel-m-lt)' : 'var(--fuel-v-lt)';
+  const pct = function(x) { return g.bought > 0 ? Math.max(0, Math.min(100, x / g.bought * 100)) : 0; };
+  const liftedPct = pct(g.lifted), commPct = Math.min(100 - liftedPct, pct(g.committed));
+  const liftings = g.deals.reduce(function(a, d) { return a + _dealStats(d).liftings; }, 0);
+  let warn = '';
+  if (g.remaining <= 0) warn = '<div class="deal-warn bad">Exhausted — everything bought from ' + esc(g.supplier) + ' has been lifted' + (g.remaining < 0 ? ' (' + esc(_mtStr(-g.remaining)) + ' MT over)' : '') + '.</div>';
+  else if (g.available < 0) warn = '<div class="deal-warn">Scheduled loadings exceed what is left by <b>' + esc(_mtStr(-g.available)) + ' MT</b> — a loading will come up short, or a new deal is needed.</div>';
+  const parts = g.deals.map(function(d) { const st = _dealStats(d), m = _dealMonth(d); return '<b>' + esc(_mtStr(st.bought)) + ' MT</b>' + (m ? ' (' + esc(_dealMonthStr(m)) + ')' : '') + ' — ' + esc(_mtStr(st.remaining)) + ' left'; });
+  return '<div class="card deal-group" data-deal-group="' + esc(_dealSupplierKey(g.deals[0]) + '|' + g.grade) + '" style="--g:' + gc + '">' +
+    '<div class="deal-head"><span class="deal-name">' + esc(g.supplier) + '</span>' +
+      '<span class="deal-pill" style="background:' + gbg + ';color:' + gc + '">' + g.grade + '</span>' +
+      '<span class="deal-pill deal-group-n">' + g.deals.length + ' PURCHASES · ONE DEAL</span>' +
+      '<span class="deal-meta deal-group-parts">' + parts.join(' &nbsp;+&nbsp; ') + '</span></div>' +
+    warn +
+    '<div class="deal-nums">' +
+      '<div class="deal-num"><div class="deal-num-l">Bought</div><div class="deal-num-v">' + esc(_mtStr(g.bought)) + '</div><div class="deal-num-d">MT · ' + g.deals.map(function(d) { return esc(_mtStr(Number(d.qty) || 0)); }).join(' + ') + '</div></div>' +
+      '<div class="deal-num"><div class="deal-num-l">Lifted</div><div class="deal-num-v">' + esc(_mtStr(g.lifted)) + '</div><div class="deal-num-d">' + liftings + ' loading' + (liftings === 1 ? '' : 's') + ' · per BL</div></div>' +
+      '<div class="deal-num deal-group-left"><div class="deal-num-l">Left to lift — combined</div><div class="deal-num-v ' + (g.remaining <= 0 ? 'bad' : 'good') + '" data-group-left>' + esc(_mtStr(g.remaining)) + '</div><div class="deal-num-d">' + g.deals.map(function(d) { return esc(_mtStr(_dealStats(d).remaining)); }).join(' + ') + '</div></div>' +
+      '<div class="deal-num"><div class="deal-num-l">Scheduled</div><div class="deal-num-v' + (g.committed ? ' warn' : '') + '">' + esc(_mtStr(g.committed)) + '</div><div class="deal-num-d">loadings not yet completed</div></div>' +
+      '<div class="deal-num"><div class="deal-num-l">Free to plan</div><div class="deal-num-v ' + (g.available < 0 ? 'bad' : '') + '">' + esc(_mtStr(g.available)) + '</div><div class="deal-num-d">left − scheduled</div></div>' +
+    '</div>' +
+    '<div class="deal-bar" title="' + esc(Math.round(liftedPct) + '% lifted, ' + Math.round(commPct) + '% scheduled') + '"><i class="lifted' + (g.grade === 'LSMGO' ? ' m' : '') + '" style="width:' + liftedPct.toFixed(1) + '%"></i><i class="committed" style="width:' + commPct.toFixed(1) + '%"></i></div>' +
+    g.deals.map(function(d) { return _dealCardHtml(d, operator, true); }).join('') +
+  '</div>';
+}
 function renderDeals() {
   const host = document.getElementById('deal-list');
   if (!host) return;
   const operator = !isTrader();
   const all = (_loadingDeals || []).filter(function(d) { return d && !d.deletedAt; });
   const open = _dealsOpen(null), closed = all.filter(function(d) { return d.status === 'closed'; }).sort(function(a, b) { return (b.closedAt || 0) - (a.closedAt || 0); });
-  let remV = 0, remM = 0, comm = 0;
-  open.forEach(function(d) { const st = _dealStats(d); if (d.grade === 'LSMGO') remM += Math.max(0, st.remaining); else remV += Math.max(0, st.remaining); comm += st.committed; });
+  const net = _dealsLeftNet(), remV = net.VLSFO, remM = net.LSMGO;
+  let comm = 0;
+  open.forEach(function(d) { comm += _dealStats(d).committed; });
   const setTxt = function(id, v) { const e = document.getElementById(id); if (e) e.textContent = v; };
   setTxt('deal-kpi-open', String(open.length)); setTxt('deal-kpi-v', _mtStr(remV)); setTxt('deal-kpi-m', _mtStr(remM)); setTxt('deal-kpi-committed', _mtStr(comm));
   const nb = document.getElementById('deal-new-btn'); if (nb) nb.style.display = operator ? '' : 'none';
@@ -754,7 +794,17 @@ function renderDeals() {
     host.innerHTML = '<div class="deal-empty">No deals yet. Add the bulk quantity you bought — every loading of that grade is then deducted from it, by the quantity on its BL once completed.</div>';
     return;
   }
-  host.innerHTML = _dealSupplierHtml() + (open.length ? open.map(function(d) { return _dealCardHtml(d, operator); }).join('') : '<div class="deal-empty">No open deal — new loadings are not deducted from a bulk purchase.</div>') +
+  // open deals in their order; a supplier's purchases of one grade come together, as one card, at the place of the oldest
+  const groups = _dealSupplierGroups(), gOf = {}, done = {};
+  groups.forEach(function(g) { if (g.deals.length > 1) g.deals.forEach(function(d) { gOf[d.id] = g; }); });
+  const openHtml = open.map(function(d) {
+    const g = gOf[d.id];
+    if (!g) return _dealCardHtml(d, operator);
+    const k = _dealSupplierKey(d) + '|' + g.grade;
+    if (done[k]) return ''; done[k] = 1;
+    return _dealGroupHtml(g, operator);
+  }).join('');
+  host.innerHTML = _dealSupplierHtml() + (open.length ? openHtml : '<div class="deal-empty">No open deal — new loadings are not deducted from a bulk purchase.</div>') +
     (closed.length ? '<div class="deal-sec">Closed deals</div>' + closed.map(function(d) { return _dealCardHtml(d, operator); }).join('') : '');
   _ldRepRefresh();
 }

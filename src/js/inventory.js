@@ -80,10 +80,14 @@ function _invData() {
     let l = {}; try { l = computeLiveROB(b.id, b.name, b.vrob, b.mrob, null) || {}; } catch (e) {}
     return { id: b.id, name: b.name, VLSFO: Number(l.v) || 0, LSMGO: Number(l.m) || 0 };
   });
+  // a supplier's purchases of one grade count together (as on Loading Deals): a purchase lifted past
+  // its quantity shows a minus figure, taken off that supplier's other purchase in the total
+  const shared = {}, dealNet = typeof _dealsLeftNet === 'function' ? _dealsLeftNet() : null;
+  (typeof _dealSupplierGroups === 'function' ? _dealSupplierGroups() : []).forEach(function(g) { if (g.deals.length > 1) g.deals.forEach(function(d) { shared[d.id] = 1; }); });
   const deals = (typeof _dealsOpen === 'function' ? _dealsOpen() : []).map(function(d) {
     const st = _dealStats(d);
     return { id: d.id, grade: d.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO', supplier: d.supplier || '', ref: d.ref || '', terminal: d.terminal || '', date: d.date || '',
-      bought: st.bought, lifted: st.lifted, liftings: st.liftings, left: Math.max(0, st.remaining), over: Math.max(0, -st.remaining), scheduled: st.committed };
+      bought: st.bought, lifted: st.lifted, liftings: st.liftings, left: shared[d.id] ? st.remaining : Math.max(0, st.remaining), over: Math.max(0, -st.remaining), scheduled: st.committed };
   });
   const noms = _invNominations();
   const gaps = _invLoadingGaps(barges, deals.map(function(d) { return d.id; }));
@@ -91,7 +95,7 @@ function _invData() {
   _INV_GRADES.forEach(function(g) {
     const k = g.key, sum = function(list, f) { return list.reduce(function(a, x) { return a + (Number(f(x)) || 0); }, 0); };
     const gd = deals.filter(function(d) { return d.grade === k; }), gn = noms.filter(function(n) { return n[k].qty > 0; });
-    const o = { rob: sum(barges, function(b) { return b[k]; }), dealLeft: sum(gd, function(d) { return d.left; }), scheduled: sum(gd, function(d) { return d.scheduled; }),
+    const o = { rob: sum(barges, function(b) { return b[k]; }), dealLeft: dealNet ? dealNet[k] : sum(gd, function(d) { return d.left; }), scheduled: sum(gd, function(d) { return d.scheduled; }),
       sold: sum(gn, function(n) { return n[k].qty; }), soldMin: sum(gn, function(n) { return n[k].min != null ? n[k].min : n[k].qty; }), soldCount: gn.length,
       holdQty: sum(gn.filter(function(n) { return n.hold; }), function(n) { return n[k].qty; }), holdCount: gn.filter(function(n) { return n.hold; }).length, deals: gd.length };
     o.transit = gaps[k].transit; o.transitList = gaps[k].transitList; o.inRob = gaps[k].inRob; o.inRobList = gaps[k].inRobList;
