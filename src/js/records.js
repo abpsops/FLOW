@@ -84,7 +84,7 @@ function _dlTombstonesFor(log) {
    inconsistent claim or was marked ⚠ Dispute.
    • The whole history counts (the Delivery Log starts July 2026) and a
      single flagged supply is enough — no minimum number of supplies.
-   • The Dashboard watchlist shows the last TR_WATCH_MONTHS months only
+   • The Track Record Watchlist page shows the last TR_WATCH_MONTHS months only
      (older flags drop off by themselves), plus any flagged vessel that is
      nominated again, whenever its flags were.
    • The history itself is never cleared: a vessel with an out-of-laycan
@@ -361,15 +361,17 @@ function _trSyncAlertsSoon() {
     if (typeof _globalAlertsPrevKeys !== 'undefined' && _globalAlertsPrevKeys && typeof _refreshGlobalAlertsBell === 'function') {
       try { _refreshGlobalAlertsBell(); } catch (e) {}
     }
-    if (_currentPage === 'dashboard') { try { renderTrackRecordWatchlist(); } catch (e) {} }
+    _trWatchRefreshIfShown();
   }, 600);
 }
 // After a pull / merge / first load: banners, bell and watchlist follow the Delivery Log.
 function _trAfterApply() {
   _trIndexCache = null; // a pulled / merged Delivery Log
   try { _trRefreshCardBanners(); } catch (e) {}
+  _trWatchRefreshIfShown(); // the Delivery Log changed: the open watchlist page follows at once
   _trSyncAlertsSoon();
 }
+function _trWatchRefreshIfShown() { try { if (_currentPage === 'trackrecord') renderTrackRecordWatchlist(); } catch (e) {} }
 // Generate Schedule: ONE summary warning (never blocks).
 function _trWarnSchedule() {
   const list = _trRenominated();
@@ -379,23 +381,10 @@ function _trWarnSchedule() {
   return list.length;
 }
 
-// The Dashboard watchlist: vessels with a flagged supply in the last
+// The Track Record Watchlist page: vessels with a flagged supply in the last
 // TR_WATCH_MONTHS months (rolling — older flags drop off by themselves; the
 // history stays), plus any vessel with an out-of-laycan past that is
 // nominated again, shown first.
-// "– Minimize" on the Track Record Watchlist: the card folds to its title (with the number of
-// vessels on it); remembered on this device.
-function _trWatchMinOn() { try { return localStorage.getItem('flow_trwatch_min') === '1'; } catch (e) { return false; } }
-function _trWatchMinApply() {
-  const on = _trWatchMinOn(), body = document.getElementById('dash-tr-body'), btn = document.getElementById('dash-tr-min'), card = document.getElementById('dash-tr-card');
-  if (body) body.hidden = on;
-  if (card) card.classList.toggle('is-min', on);
-  if (btn) { btn.textContent = on ? '▸ Show' : '– Minimize'; btn.setAttribute('aria-expanded', on ? 'false' : 'true'); btn.title = on ? 'Show the watchlist' : 'Minimize the watchlist'; }
-}
-function toggleTrWatchMin() {
-  try { localStorage.setItem('flow_trwatch_min', _trWatchMinOn() ? '0' : '1'); } catch (e) {}
-  _trWatchMinApply();
-}
 function _trWatchCount(n, again) {
   const el = document.getElementById('dash-tr-count'); if (!el) return;
   el.textContent = n ? '· ' + n + ' vessel' + (n !== 1 ? 's' : '') + (again ? ' · ' + again + ' nominated again' : '') : '';
@@ -403,7 +392,6 @@ function _trWatchCount(n, again) {
 function renderTrackRecordWatchlist() {
   const el = document.getElementById('dash-track-record-watchlist');
   if (!el) return;
-  _trWatchMinApply();
   const from = _trWatchFrom(), fromT = from.getTime();
   const fromLabel = from.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const sub = document.getElementById('dash-track-record-subtitle');

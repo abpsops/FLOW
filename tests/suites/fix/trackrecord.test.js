@@ -97,27 +97,27 @@ function monthKey(t) { const d = new Date(t); return d.getFullYear() + '-' + Str
   check(btn, 'checklist ⚠ Dispute button wired');
 
   // ── 9. Dashboard layout: Weekly Planned Supply | (Barge Fleet Status over Operational Activity),
-  //      then Fuel Type Distribution, then the Track Record Watchlist right under it ──
+  //      then Fuel Type Distribution; the Track Record Watchlist is its own page now (not on the Dashboard) ──
   const order = await p.evaluate(() => {
     showPage('dashboard');
     const card = id => document.getElementById(id).closest('.chart-card');
     const cal = card('week-calendar'), fleet = card('dash-fleet-status'), fuel = card('chart-fuel-dist-distributed'), act = card('dash-activity-feed');
-    const wl = card('dash-track-record-watchlist'), monthly = card('dash-monthly-qty-title');
+    const wl = document.getElementById('dash-track-record-watchlist'), monthly = card('dash-monthly-qty-title');
     const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const r = e => e.getBoundingClientRect();
     const side = r(fleet).left > r(cal).left + 100; // beside the calendar (wide screen)
     return {
-      domOrder: after(cal, fleet) && after(fleet, act) && after(act, fuel) && after(fuel, wl) && after(wl, monthly),
-      stack: fleet.parentElement === act.parentElement && act.parentElement.parentElement === cal.parentElement && wl.previousElementSibling === fuel,
+      domOrder: after(cal, fleet) && after(fleet, act) && after(act, fuel) && after(fuel, monthly),
+      stack: fleet.parentElement === act.parentElement && act.parentElement.parentElement === cal.parentElement,
       fleetAboveActivity: r(fleet).bottom <= r(act).top + 1,
       side, fleetH: Math.round(r(fleet).height), gap: Math.round(r(act).top - r(fleet).bottom),
       // the fleet card is only as tall as its barges; the activity card takes the rest beside the calendar
       compact: r(fleet).height < 520 && (r(act).top - r(fleet).bottom) < 60,
       fills: !side || Math.abs(r(act).bottom - r(cal).bottom) <= 3 || r(act).bottom > r(cal).bottom,
-      watchlistBelow: r(wl).top >= r(fuel).bottom - 1,
+      watchlistOff: !document.getElementById('page-dashboard').contains(wl) && document.getElementById('page-trackrecord').contains(wl),
     };
   });
-  check(order.domOrder && order.stack && order.fleetAboveActivity && order.compact && order.fills && order.watchlistBelow, 'Dashboard: Barge Fleet Status is short and sits above Operational Activity, beside the Weekly Planned Supply; Fuel Type Distribution and the Track Record Watchlist follow ' + JSON.stringify(order));
+  check(order.domOrder && order.stack && order.fleetAboveActivity && order.compact && order.fills && order.watchlistOff, 'Dashboard: Barge Fleet Status is short and sits above Operational Activity, beside the Weekly Planned Supply; Fuel Type Distribution follows; the Track Record Watchlist is on its own page ' + JSON.stringify(order));
 
   const errs = realErrors(app);
   check(errs.length === 0, 'no page errors ' + JSON.stringify(errs.slice(0, 5)));

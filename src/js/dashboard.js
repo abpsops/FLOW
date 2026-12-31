@@ -293,7 +293,6 @@ function refreshDashboard() {
   _dashSafe('weather',  () => { refreshWeather(false); });
   _dashSafe('fleet',    () => renderDashFleetStatus());
   _dashSafe('reload planner', renderDashReloadPlanner);
-  _dashSafe('watchlist',() => renderTrackRecordWatchlist());
   _dashSafe('activity', () => renderDashActivity(savedRecs, []));
   _dashSafe('hero',     () => _renderDashHero(now, totalAlerts + _rlQueueCount + _idQueueCount));
 }
