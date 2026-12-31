@@ -86,7 +86,7 @@ const view = page => page.evaluate(() => {
     check(name + ': no page errors', errs.length === 0, errs.slice(0, 3));
     for (const a of apps) await a.ctx.close();
   };
-  const mkDb = () => { const w = seed(); w.records = [SUPPLIED]; return H.createDb({ workspace: w, realtime: false }); };
+  const mkDb = (ws) => { const w = ws || seed(); w.records = [SUPPLIED]; return H.createDb({ workspace: w, realtime: false }); };
 
   await scenario('I1 figures and calculation', async (openT) => {
     const db = mkDb();
@@ -164,6 +164,55 @@ const view = page => page.evaluate(() => {
     check('I3 31,000 MT sold against 24,510.014 MT: "Oversold" in red, 6,489.986 MT short, with the warning', s.g.VLSFO.sold === 31000 && near(s.g.VLSFO.unsold, -6489.986) && s.bad && s.shown.vu === '6,489.986' && s.shown.vc === '-6,489.986' && /Oversold/.test(s.cardV) && /6,489\.986 MT short/.test(s.warn), [s.g.VLSFO, s.shown, s.bad, s.warn]);
     check('I3 the bar is all red, status "OVERSOLD", legend "Sold 126.5% of stock · Short 26.5%"', s.look.status === 'OVERSOLD' && s.look.barBad && parseFloat(s.look.soldW) === 100 && /Sold 126\.5% of stock/.test(s.look.legend) && /Short 26\.5%/.test(s.look.legend), s.look);
     check('I3 the other grade is not affected', near(s.g.LSMGO.unsold, 2247.171) && /Unsold/.test(s.cardM) && !/Oversold/.test(s.cardM), s.g.LSMGO);
+  });
+
+  await scenario('I5 download PDF and Excel', async (openT) => {
+    const db = mkDb();
+    const A = await openT(db);
+    const w0 = U.writes(db, 'user-operator').length;
+    const r = await A.page.evaluate(async () => {
+      showPage('inventory');
+      const grab = async (id) => { let got = null, name = ''; const orig = _flowSaveOrShareBlob; _flowSaveOrShareBlob = async (b, n) => { got = b; name = n; };
+        try { document.getElementById(id).click(); for (let i = 0; i < 100 && !got; i++) await new Promise(r => setTimeout(r, 100)); } finally { _flowSaveOrShareBlob = orig; }
+        return { got, name }; };
+      const d = _invData(), doc = _invDoc();
+      const btns = ['inv-pdf-btn', 'inv-xlsx-btn'].map(id => { const b = document.getElementById(id); return b ? b.textContent.trim() : null; });
+      const P = await grab('inv-pdf-btn');
+      const buf = new Uint8Array(await P.got.arrayBuffer()); let txt = ''; for (let i = 0; i < buf.length; i++) txt += String.fromCharCode(buf[i]);
+      const X = await grab('inv-xlsx-btn');
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await X.got.arrayBuffer());
+      const sheets = wb.worksheets.map(ws => { const rows = []; ws.eachRow(row => { rows.push(row.values.slice(1).map(v => v && typeof v === 'object' && v.richText ? v.richText.map(t => t.text).join('') : v)); }); return { name: ws.name, rows }; });
+      const pal = Object.values(_YP), off = {};
+      (txt.match(/(?:\d*\.?\d+ ){3}(?:rg|RG)\b/g) || []).forEach(m => { const c = m.split(' ').slice(0, 3).map(x => Math.round(Number(x) * 255)); if (!pal.some(q => q.every((v, i) => Math.abs(v - c[i]) <= 2)) && !(c[0] === c[1] && c[1] === c[2])) off[c.join(',')] = 1; });
+      return { btns, g: d.grades, doc: { title: doc.title, file: doc.file, tiles: doc.tiles.map(t => [t.l, t.v]), secs: doc.sheets[0].sections.map(x => x.t), calc: doc.sheets[0].sections[0].rows, tot: doc.sheets[0].sections[0].totals, note: doc.sheets[0].sections[0].note },
+        pdf: { name: P.name, head: txt.slice(0, 4), txt, pages: (txt.match(/\/Type \/Page\b/g) || []).length, off: Object.keys(off) }, xl: { name: X.name, sheets }, busy: ['inv-pdf-btn', 'inv-xlsx-btn'].map(id => document.getElementById(id).disabled) }; });
+    const has = t => r.pdf.txt.includes('(' + t + ')'), g = r.g, mt = x => x.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+    check('I5 the page has Download PDF and Download Excel beside Refresh', JSON.stringify(r.btns) === JSON.stringify(['Download PDF', 'Download Excel']) && r.busy.every(x => x === false), r.btns);
+    check('I5 the document carries the page\'s figures: total stock and unsold per grade on top, the calculation line by line, then the three lists', /^FLOW_Inventory_\d{4}-\d{2}-\d{2}$/.test(r.doc.file) &&
+      JSON.stringify(r.doc.tiles.map(t => t[0])) === JSON.stringify(['VLSFO total stock MT', 'VLSFO unsold MT', 'LSMGO total stock MT', 'LSMGO unsold MT']) &&
+      JSON.stringify(r.doc.secs) === JSON.stringify(['Stock position', '1. ROB on the barges', '2. Left on open deals', '3. Sold: nominations to supply']) &&
+      JSON.stringify(r.doc.calc.map(x => x[0])) === JSON.stringify(['ROB on the barges', '+ Left on open deals', '= Total stock', '- Sold: nominations to supply']) &&
+      near(r.doc.calc[0][1], g.VLSFO.rob) && near(r.doc.calc[1][2], g.LSMGO.dealLeft) && near(r.doc.calc[2][1], g.VLSFO.total) && near(r.doc.calc[3][1], 1500) && near(r.doc.calc[3][2], 400) &&
+      r.doc.tot[0] === '= Unsold' && near(r.doc.tot[1], g.VLSFO.unsold) && near(r.doc.tot[2], g.LSMGO.unsold) && /ranges are counted at their maximum/.test(r.doc.note) && /1 nomination on hold \(300 MT\)/.test(r.doc.note), r.doc);
+    check('I5 Download PDF: a portrait A4 PDF named after the day, in the report look (navy/blue only), with the figures, the barges, the open deals and the nominations — the supplied one and the closed deal left out', r.pdf.name === r.doc.file + '.pdf' && r.pdf.head === '%PDF' && /MediaBox \[0 0 595\.2\d* 841\.8\d*\]/.test(r.pdf.txt) && r.pdf.off.length === 0 &&
+      has('FLOW') && has('Stock position') && has('VLSFO TOTAL STOCK MT') && has(mt(g.VLSFO.total)) && has(mt(g.LSMGO.unsold)) && has('FNSA 10') && has('FNSA 11') && has('ARAMCO') && has('GUL26FS00020') && has('GPS') && !has('OLDCO') &&
+      has('ALPHA') && has('BRAVO') && has('CHARLIE') && !has('DELTA') && /ON HOLD: awaiting payment/.test(r.pdf.txt) && /Page 1 of/.test(r.pdf.txt), { name: r.pdf.name, pages: r.pdf.pages, off: r.pdf.off, t: (r.pdf.txt.match(/\(([^()]{2,60})\) Tj/g) || []).slice(0, 14) });
+    const xr = r.xl.sheets[0] ? r.xl.sheets[0].rows : [];
+    check('I5 Download Excel: one sheet "Inventory" with the same sections and numbers', r.xl.name === r.doc.file + '.xlsx' && r.xl.sheets.length === 1 && r.xl.sheets[0].name === 'Inventory' && r.doc.secs.every(t => xr.some(x => x[0] === t)) &&
+      xr.some(x => x[0] === '= Total stock' && near(x[1], g.VLSFO.total) && near(x[2], g.LSMGO.total)) && xr.some(x => x[0] === '= Unsold' && near(x[1], g.VLSFO.unsold) && near(x[2], g.LSMGO.unsold)) &&
+      xr.some(x => x[0] === 'FNSA 11' && near(x[1], 2042) && near(x[2], 853)) && xr.some(x => x[0] === 'ARAMCO' && x[1] === 'GUL26FS00020' && x[3] === 'VLSFO' && near(x[4], 45000) && near(x[5], 22900.742)) &&
+      xr.some(x => x[1] === 'BRAVO' && near(x[4], 1000) && /range/.test(String(x[6]))) && xr.some(x => x[1] === 'Total sold' && near(x[4], 1500) && near(x[5], 400)) && !xr.some(x => x[1] === 'DELTA'), { name: r.xl.name, rows: xr.slice(0, 12) });
+    await new Promise(r => setTimeout(r, 1200));
+    check('I5 downloading writes nothing to the cloud', U.writes(db, 'user-operator').length === w0 && U.realErrors(A).length === 0, U.realErrors(A).slice(0, 3));
+  });
+
+  await scenario('I6 an oversold grade in the download', async (openT) => {
+    const s = seed(); s.state.vessels.push(v('n9', 'ZULU', 80, { qty: 30000 }));
+    const db = mkDb(s);
+    const A = await openT(db);
+    const r = await A.page.evaluate(() => { showPage('inventory'); const d = _invData(), doc = _invDoc(), s0 = doc.sheets[0].sections[0]; return { unsold: d.grades.VLSFO.unsold, tiles: doc.tiles.map(t => [t.l, t.v]), tot: s0.totals, note: s0.note }; });
+    check('I6 an oversold grade reads "oversold" on its figure, the unsold line is a minus figure and the note says how much is short', r.unsold < 0 && r.tiles[1][0] === 'VLSFO oversold MT' && r.tiles[1][1] === (-r.unsold).toLocaleString('en-US', { maximumFractionDigits: 3 }) &&
+      /a minus figure is oversold/.test(r.tot[0]) && near(r.tot[1], r.unsold) && /VLSFO is oversold: .* MT short\./.test(r.note), r);
   });
 
   await scenario('I4 a trader sees Inventory too', async (openT) => {
