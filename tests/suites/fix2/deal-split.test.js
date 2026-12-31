@@ -151,6 +151,57 @@ const stats = () => { const o = {}; _loadingDeals.filter(d => !d.deletedAt).forE
     check('D4 a month that is not YYYY-MM is refused with a message', bad.same && bad.alerts.some(a => /deal done month as YYYY-MM/.test(a)), bad);
   });
 
+  await scenario('D4b one card per supplier', async (openT) => {
+    // GPS TRADING: two LSMGO purchases (4,000 and 2,000 MT, the name typed in two ways); ARAMCO: two VLSFO purchases; VITOL: one
+    const deals = [deal('g1', 'GPS Trading', 4000, '2026-11-06', { grade: 'LSMGO', month: '2026-11', ref: '' }), deal('g2', 'GPS TRADING', 2000, '2026-12-15', { grade: 'LSMGO', month: '2026-12', ref: '' }),
+      deal('a1', 'ARAMCO', 10000, '2026-11-05'), deal('a2', 'Aramco ', 20000, '2026-12-02'), deal('v1', 'VITOL', 30000, '2026-11-20')];
+    const lds = [ld('g_l1', 3900, -200, -195, { grade: 'LSMGO', dealId: 'g1', completed: true, completedAt: Date.parse('2026-11-20T08:00:00Z'), blQty: 3908.524, blDate: '2026-11-20' }),
+      ld('g_l2', 1900, -100, -95, { grade: 'LSMGO', dealId: 'g2', completed: true, completedAt: Date.parse('2026-12-20T08:00:00Z'), blQty: 1918.663, blDate: '2026-12-20' }),
+      ld('g_l3', 100, 30, 35, { grade: 'LSMGO', dealId: 'g2' })];
+    const db = H.createDb({ workspace: seed(lds, deals), realtime: false });
+    const A = await openT(db, 'user-operator');
+    const w0 = U.writes(db, 'user-operator').length;
+    const num = el => [...el.querySelectorAll(':scope > .deal-nums .deal-num')].map(n => [n.querySelector('.deal-num-l').textContent, n.querySelector('.deal-num-v').textContent, n.querySelector('.deal-num-d').textContent]);
+    const t = await A.page.evaluate((numSrc) => { const num = eval('(' + numSrc + ')'); showPage('deals');
+      const list = document.getElementById('deal-list'), kids = [...list.children].map(e => e.id || (e.classList.contains('deal-group') ? 'group:' + e.dataset.dealGroup : e.classList.contains('deal-card') ? 'card:' + e.dataset.dealId : e.className));
+      const g = list.querySelector('.deal-group[data-deal-group="GPS TRADING|LSMGO"]'), a = list.querySelector('.deal-group[data-deal-group="ARAMCO|VLSFO"]');
+      const subs = [...g.querySelectorAll('.deal-card.deal-sub')];
+      return { kids, cards: list.querySelectorAll('.deal-card').length, groups: list.querySelectorAll('.deal-group').length,
+        g: { name: g.querySelector(':scope > .deal-head .deal-name').textContent, pills: [...g.querySelectorAll(':scope > .deal-head .deal-pill')].map(x => x.textContent), parts: g.querySelector('.deal-group-parts').textContent.replace(/\s+/g, ' '), nums: num(g), left: g.querySelector('[data-group-left]').textContent,
+          subs: subs.map(c => ({ id: c.dataset.dealId, name: c.querySelector('.deal-name').textContent, month: c.querySelector('.deal-month').textContent, nums: [...c.querySelectorAll('.deal-num-v')].map(x => x.textContent), rows: c.querySelectorAll('.deal-tbl tbody tr').length, btns: [...c.querySelectorAll('.deal-foot .btn')].map(b => b.textContent.trim()) })) },
+        a: { name: a.querySelector(':scope > .deal-head .deal-name').textContent, left: a.querySelector('[data-group-left]').textContent, subs: [...a.querySelectorAll('.deal-sub .deal-name')].map(x => x.textContent) },
+        vitol: (() => { const c = list.querySelector('.deal-card[data-deal-id="v1"]'); return { sub: c.classList.contains('deal-sub'), inGroup: !!c.closest('.deal-group'), name: c.querySelector('.deal-name').textContent }; })(),
+        kpi: ['deal-kpi-open', 'deal-kpi-m', 'deal-kpi-v'].map(k => document.getElementById(k).textContent), sup: [...document.querySelectorAll('#deal-sup tbody tr')].map(tr => [...tr.children].map(td => td.textContent.trim())).find(r => /GPS/.test(r[0])) }; }, num.toString());
+    check('D4b two open purchases of GPS TRADING (LSMGO) are ONE card — also when the name was typed "GPS Trading" and "GPS TRADING"; ARAMCO likewise; a supplier with one deal keeps its own card', t.groups === 2 && t.cards === 5 &&
+      JSON.stringify(t.kids) === JSON.stringify(['deal-sup', 'group:ARAMCO|VLSFO', 'group:GPS TRADING|LSMGO', 'card:v1']) && t.g.name === 'GPS Trading' && t.g.pills[0] === 'LSMGO' && /2 PURCHASES · ONE DEAL/.test(t.g.pills[1]) && !t.vitol.sub && !t.vitol.inGroup && t.vitol.name === 'VITOL', t);
+    check('D4b the card adds the two up: bought 6,000 (4,000 + 2,000), lifted 5,827.187, left to lift 172.813 combined (91.476 + 81.337), scheduled 100, free to plan 72.813', JSON.stringify(t.g.nums.map(x => x[1])) === JSON.stringify(['6,000', '5,827.187', '172.813', '100', '72.813']) &&
+      /4,000 \+ 2,000/.test(t.g.nums[0][2]) && /combined/i.test(t.g.nums[2][0]) && t.g.nums[2][2] === '91.476 + 81.337' && t.g.left === '172.813' && /4,000 MT \(Nov 2026\) — 91\.476 left \+ 2,000 MT \(Dec 2026\) — 81\.337 left/.test(t.g.parts), t.g);
+    check('D4b inside it each purchase is told apart by the bulk quantity bought, with its own month, figures, liftings and buttons', t.g.subs.length === 2 && t.g.subs[0].id === 'g1' && /Bulk purchase\s*4,000 MT/.test(t.g.subs[0].name) && /Bulk purchase\s*2,000 MT/.test(t.g.subs[1].name) &&
+      t.g.subs[0].month === 'NOV 2026' && t.g.subs[1].month === 'DEC 2026' && JSON.stringify(t.g.subs[0].nums) === JSON.stringify(['4,000', '3,908.524', '91.476', '0', '91.476']) && JSON.stringify(t.g.subs[1].nums) === JSON.stringify(['2,000', '1,918.663', '81.337', '100', '-18.663']) &&
+      t.g.subs[0].rows === 1 && t.g.subs[1].rows === 2 && ['⬇ Excel', '⬇ PDF', 'Edit', 'Close deal', 'Remove'].every(b => t.g.subs[0].btns.includes(b)) && JSON.stringify(t.a.subs.map(x => x.replace(/\s+/g, ' '))) === JSON.stringify(['Bulk purchase10,000 MT', 'Bulk purchase20,000 MT']), { subs: t.g.subs, a: t.a });
+    check('D4b the same combined figure as the Supplier totals row and the LSMGO tile', t.sup && t.sup[6] === '172.813' && t.kpi[1] === '172.813' && t.a.left === '21,500', { sup: t.sup, kpi: t.kpi, a: t.a });
+    // a purchase lifted past its quantity: the excess counts against the other purchase in the combined figure
+    const over = await A.page.evaluate(async () => { const r = _loadingRecords.find(x => x.id === 'g_l1'); r.blQty = 4050; r.updatedAt = Date.now(); saveLoadingRecords(); await _waitForSaveIdle(); renderDeals();
+      const g = document.querySelector('.deal-group[data-deal-group="GPS TRADING|LSMGO"]'), c1 = g.querySelector('.deal-card[data-deal-id="g1"]');
+      showPage('inventory'); const inv = _invData();
+      const res = { left: g.querySelector('[data-group-left]').textContent, split: g.querySelector('.deal-group-left .deal-num-d').textContent, warn: (c1.querySelector('.deal-warn') || {}).textContent, groupWarn: (g.querySelector(':scope > .deal-warn') || {}).textContent, c1left: c1.querySelectorAll('.deal-num-v')[2].textContent,
+        kpi: document.getElementById('deal-kpi-m').textContent, sup: [...document.querySelectorAll('#deal-sup tbody tr')].map(tr => [...tr.children].map(td => td.textContent.trim())).find(r => /GPS/.test(r[0]))[6],
+        inv: { left: inv.grades.LSMGO.dealLeft, rows: inv.deals.filter(x => x.grade === 'LSMGO').map(x => Math.round(x.left * 1000) / 1000), vl: inv.grades.VLSFO.dealLeft, total: inv.grades.LSMGO.total, rob: inv.grades.LSMGO.rob } };
+      showPage('deals'); return res; });
+    check('D4b one purchase lifted 50 MT past its 4,000: the combined left is 31.337 (−50 + 81.337), and that purchase says the excess counts against the other', over.left === '31.337' && over.split === '-50 + 81.337' && over.c1left === '-50' && /fully lifted — 50 MT more than its 4,000 MT, counted against the other purchase/.test(over.warn) &&
+      /Scheduled loadings exceed what is left by 68\.663 MT/.test(over.groupWarn), over);
+    check('D4b the LSMGO tile, the Supplier totals and Inventory all show that same 31.337 left (not 81.337): the excess is not counted as stock', over.kpi === '31.337' && over.sup === '31.337' && over.inv.left === 31.337 && JSON.stringify(over.inv.rows) === '[-50,81.337]' &&
+      Math.abs(over.inv.total - (over.inv.rob + 31.337)) < 0.001 && over.inv.vl === 51500, over);
+    // closing one purchase: the supplier is back to a single, ordinary card
+    const closed = await A.page.evaluate(async () => { dealClose('g1'); await _waitForSaveIdle(); renderDeals(); const c = document.querySelector('.deal-card[data-deal-id="g2"]');
+      return { group: !!document.querySelector('.deal-group[data-deal-group="GPS TRADING|LSMGO"]'), sub: c.classList.contains('deal-sub'), name: c.querySelector('.deal-name').textContent, closedCard: document.querySelector('.deal-card[data-deal-id="g1"]').classList.contains('deal-closed') }; });
+    check('D4b with one purchase closed the other is an ordinary card again (the closed one is under Closed deals)', !closed.group && !closed.sub && closed.name === 'GPS TRADING' && closed.closedCard, closed);
+    // a trader sees the same card, without the buttons that change a deal
+    const T = await openT(db, 'user-trader');
+    const tr = await T.page.evaluate(() => { showPage('deals'); const g = document.querySelector('.deal-group[data-deal-group="ARAMCO|VLSFO"]'); return { nav: document.getElementById('nav-deals').style.display !== 'none', group: !!g }; });
+    check('D4b grouping the cards changes no stored deal', U.row(db).payload.state.loadingDeals.filter(d => !d.deletedAt).length === 5 && U.writes(db, 'user-operator').length === w0 + 2, { writes: U.writes(db, 'user-operator').length - w0, tr });
+  });
+
   await scenario('D5 reports', async (openT) => {
     const db = H.createDb({ workspace: seed([
       ld('l_s', 4000, -60, -50, { dealId: 'a1', deal2: { id: 'a2', first: 1500 }, completed: true, completedAt: Date.parse('2026-12-10T08:00:00Z'), blQty: 4012, blDate: '2026-12-10' }),
