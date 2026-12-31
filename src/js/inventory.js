@@ -1,6 +1,7 @@
 /* ─── INVENTORY (Planning) — sold and unsold stock ─────────────────────
    Per grade (VLSFO, LSMGO):
-     Total stock = ROB on the barges (live) + what is left to lift on OPEN deals
+     Total stock = ROB on the barges (live) + what is left to lift on OPEN deals (a scheduled
+                   loading is part of what is left on its deal until it is marked Completed)
      Sold        = every nomination not yet supplied, a quantity range at its maximum,
                    a supply ON HOLD included
      Unsold      = Total stock − Sold
@@ -49,11 +50,25 @@ function _invRobHasLoading(bid, gk, s0) {
   const fin = (_manualROB || {})[bid + '_final'];
   return Math.max(typeof _robMeasuredAt === 'function' ? _robMeasuredAt(bid, gk) : -1, fin ? ts(fin.editedAt) : -1) >= s0;
 }
+// Has a loading that is NOT marked Completed been loaded all the same? Yes when a reload of that
+// grade was recorded on the barge after it started. A ROB typed in afterwards says so only when
+// it was typed after the loading's planned end AND the barge holds at least half of the loading:
+// a barge with 243 MT on board has not taken a 4,850 MT loading — that loading slipped, it is
+// still to come and stays in the stock on its deal.
+function _invLoadingInRob(b, gk, s0, e, qty) {
+  const ts = function(x) { const n = typeof x === 'number' ? x : new Date(x).getTime(); return isNaN(n) ? -1 : n; };
+  if ((_bargeReloads || []).some(function(rl) { return rl && rl.kind !== 'correction' && String(rl.bargeId) === String(b.id) && Number(rl[gk]) > 0 && ts(rl.at) >= s0; })) return true;
+  const fin = (_manualROB || {})[b.id + '_final'];
+  const typedAt = Math.max(typeof _robMeasuredAt === 'function' ? _robMeasuredAt(b.id, gk) : -1, fin ? ts(fin.editedAt) : -1);
+  return typedAt >= e && Math.max(Number(b.typed && b.typed[gk]) || 0, Number(b[gk === 'm' ? 'LSMGO' : 'VLSFO']) || 0) >= qty / 2;
+}
 // Loadings whose two entries do not agree yet:
 //   transit — marked Completed (off the deal), the ROB not updated since (within 48 h: older, the ROB is trusted)
-//   inRob   — ended and the ROB updated since, not marked Completed (still on its open deal)
+//   inRob   — loaded (_invLoadingInRob) but not marked Completed (still on its open deal)
+//   due     — its planned time has passed, not loaded and not marked Completed: still to load, nothing is taken off
 function _invLoadingGaps(barges, openDealIds) {
-  const now = Date.now(), out = { VLSFO: { transit: 0, transitList: [], inRob: 0, inRobList: [] }, LSMGO: { transit: 0, transitList: [], inRob: 0, inRobList: [] } };
+  const now = Date.now(), mk = function() { return { transit: 0, transitList: [], inRob: 0, inRobList: [], due: 0, dueList: [] }; }, out = { VLSFO: mk(), LSMGO: mk() };
+  const day = function(t) { try { return new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }); } catch (x) { return ''; } };
   (_loadingRecords || []).forEach(function(r) {
     if (!r || r.deletedAt || r.kind === 'transfer') return;
     const k = r.grade === 'LSMGO' ? 'LSMGO' : 'VLSFO', gk = k === 'LSMGO' ? 'm' : 'v';
@@ -66,10 +81,12 @@ function _invLoadingGaps(barges, openDealIds) {
     if (r.completed) {
       const q = _loadingLifted(r);
       if (!has && q > 0 && now - e <= 48 * 3600000) { out[k].transit += q; out[k].transitList.push(b.name + ' ' + _mtStr(q)); }
-    } else if (has && r.dealId) {
+    } else if (r.dealId) {
       // its share on each deal still open (a loading can lift from two deals)
       const q = _loadingDealParts(r).reduce(function(a, p) { return a + (openDealIds.indexOf(p.dealId) >= 0 ? p.qty : 0); }, 0);
-      if (q > 0) { out[k].inRob += q; out[k].inRobList.push(b.name + ' ' + _mtStr(q)); }
+      if (!(q > 0)) return;
+      if (_invLoadingInRob(b, gk, s0, e, Number(r.qty) || 0)) { out[k].inRob += q; out[k].inRobList.push(b.name + ' ' + _mtStr(q)); }
+      else { out[k].due += q; out[k].dueList.push(b.name + ' ' + _mtStr(q) + ' MT (planned ' + day(e) + ')'); }
     }
   });
   return out;
@@ -78,7 +95,7 @@ function _invLoadingGaps(barges, openDealIds) {
 function _invData() {
   const barges = _invBarges().map(function(b) {
     let l = {}; try { l = computeLiveROB(b.id, b.name, b.vrob, b.mrob, null) || {}; } catch (e) {}
-    return { id: b.id, name: b.name, VLSFO: Number(l.v) || 0, LSMGO: Number(l.m) || 0 };
+    return { id: b.id, name: b.name, VLSFO: Number(l.v) || 0, LSMGO: Number(l.m) || 0, typed: { v: Number(b.vrob) || 0, m: Number(b.mrob) || 0 } };
   });
   // a supplier's purchases of one grade count together (as on Loading Deals): a purchase lifted past
   // its quantity shows a minus figure, taken off that supplier's other purchase in the total
@@ -98,7 +115,7 @@ function _invData() {
     const o = { rob: sum(barges, function(b) { return b[k]; }), dealLeft: dealNet ? dealNet[k] : sum(gd, function(d) { return d.left; }), scheduled: sum(gd, function(d) { return d.scheduled; }),
       sold: sum(gn, function(n) { return n[k].qty; }), soldMin: sum(gn, function(n) { return n[k].min != null ? n[k].min : n[k].qty; }), soldCount: gn.length,
       holdQty: sum(gn.filter(function(n) { return n.hold; }), function(n) { return n[k].qty; }), holdCount: gn.filter(function(n) { return n.hold; }).length, deals: gd.length };
-    o.transit = gaps[k].transit; o.transitList = gaps[k].transitList; o.inRob = gaps[k].inRob; o.inRobList = gaps[k].inRobList;
+    o.transit = gaps[k].transit; o.transitList = gaps[k].transitList; o.inRob = gaps[k].inRob; o.inRobList = gaps[k].inRobList; o.due = gaps[k].due; o.dueList = gaps[k].dueList;
     o.total = o.rob + o.dealLeft + o.transit - o.inRob;
     o.unsold = o.total - o.sold;
     grades[k] = o;
@@ -130,9 +147,10 @@ function _invSummaryHtml(g, d) {
     '</div>' + bar +
     '<table class="inv-calc"><tbody>' +
       line('', 'ROB on the barges', _invMt(o.rob), robParts || 'no barge', '') +
-      line('+', 'Left on open deals', _invMt(o.dealLeft), o.deals + ' open deal' + (o.deals !== 1 ? 's' : '') + ': bought − lifted (BL)' + (o.scheduled > 0 ? ' · ' + _invMt(o.scheduled) + ' MT of it is scheduled to load' : ''), '') +
+      line('+', 'Left on open deals', _invMt(o.dealLeft), o.deals + ' open deal' + (o.deals !== 1 ? 's' : '') + ': bought − lifted (BL)' + (o.scheduled > 0 ? ' · ' + _invMt(o.scheduled) + ' MT of it is scheduled to load' : '') +
+        (o.due > 0 ? '<div class="inv-due" data-inv="' + g.key + '-due">Scheduled loading not marked Completed: ' + esc(o.dueList.join(' + ')) + ' — counted as still to load, so it is in this figure.</div>' : ''), '') +
       (o.transit > 0 ? line('+', 'Loaded, not yet in the ROB', _invMt(o.transit), esc(o.transitList.join(' + ')) + ' — marked Completed; the reload is not recorded on the barge yet', 'inv-gap') : '') +
-      (o.inRob > 0 ? line('−', 'Already in the ROB', _invMt(o.inRob), esc(o.inRobList.join(' + ')) + ' — the ROB was updated after the loading; it is not marked Completed, so it is still on its deal', 'inv-gap') : '') +
+      (o.inRob > 0 ? line('−', 'Already in the ROB', _invMt(o.inRob), esc(o.inRobList.join(' + ')) + ' — loaded and in the barge ROB, but not marked Completed, so its deal still counts it. Mark it Completed (Loading) and this line goes', 'inv-gap') : '') +
       line('=', '<b>Total stock</b>', '<b>' + _invMt(o.total) + '</b>', '', 'inv-sum') +
       line('−', 'Sold — nominations to supply', _invMt(o.sold), [o.soldCount + ' nomination' + (o.soldCount !== 1 ? 's' : ''), range, hold].filter(Boolean).join(' · '), '') +
       line('=', '<b>' + (over ? 'Oversold (short)' : 'Unsold') + '</b>', '<b data-inv="' + g.key + '-unsold-calc">' + _invMt(o.unsold) + '</b>', '', 'inv-sum inv-res' + (over ? ' bad' : '')) +
@@ -173,7 +191,7 @@ function renderInventory() {
       }).join('') +
       '<tr class="inv-total"><td colspan="4">Total sold</td><td class="n inv-v">' + _invMt(d.grades.VLSFO.sold) + '</td><td class="n inv-m">' + _invMt(d.grades.LSMGO.sold) + '</td></tr></tbody></table></div>'
       : '<div class="inv-empty">No nomination is waiting to be supplied — everything in stock is unsold.</div>') + '</div>';
-  h += '<div class="inv-foot">Worked out ' + esc(fmt24(d.at)) + ' from the live ROB, Loading Deals and Vessel Nominations. What was already supplied is not taken off again — it has left the ROB. A loading is counted once: on its deal until it is marked Completed, then in the ROB once the reload is recorded on the barge. Barge buffers are not deducted.</div>';
+  h += '<div class="inv-foot">Worked out ' + esc(fmt24(d.at)) + ' from the live ROB, Loading Deals and Vessel Nominations. What was already supplied is not taken off again — it has left the ROB. A scheduled loading is in the stock: it is part of what is left on its deal until it is marked Completed, then it is in the ROB. Barge buffers are not deducted.</div>';
   el.innerHTML = h;
 }
 /* ── Download (PDF / Excel) — the page's figures as a document, in the report look ──
@@ -197,6 +215,7 @@ function _invDoc() {
     const o = d.grades[g.key];
     if (o.unsold < 0) notes.push(g.label + ' is oversold: ' + _mtStr(-o.unsold) + ' MT short.');
     if (o.soldMin < o.sold) notes.push(g.label + ' ranges are counted at their maximum (at the minimums: ' + _mtStr(o.soldMin) + ' sold, ' + _mtStr(o.total - o.soldMin) + ' unsold).');
+    if (o.due > 0) notes.push(g.label + ' scheduled loading not marked Completed: ' + o.dueList.join(' + ') + '; it is counted as still to load, within what is left on the deals.');
     if (o.holdCount) notes.push(g.label + ': ' + o.holdCount + ' nomination' + (o.holdCount !== 1 ? 's' : '') + ' on hold (' + _mtStr(o.holdQty) + ' MT) included in sold.');
   });
   const mtCols = [{ t: 'VLSFO', w: 0.21, x: 16, k: 'mt' }, { t: 'LSMGO', w: 0.21, x: 16, k: 'mt' }];
