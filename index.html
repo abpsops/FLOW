@@ -250,6 +250,7 @@ function _chartTextColor() {
   --pg-loading:      #C4841C;
   --pg-timeline:     #3A57A0;
   --pg-alerts:       #A23347;
+  --pg-trackrecord:  #9A4B1E;
   --pg-bargefleet:   #A17A22;
   --pg-availability: #AD611C;
   --pg-agents:       #8A6D2E;
@@ -661,6 +662,7 @@ body.sidebar-collapsed .sidebar{width:0;min-width:0;border-right-color:transpare
 #page-bargetracking .page-title{color:var(--pg-bargetracking)}
 #page-timeline .page-title{color:var(--pg-timeline)}
 #page-alerts .page-title{color:var(--pg-alerts)}
+#page-trackrecord .page-title{color:var(--pg-trackrecord)}
 #page-bargefleet .page-title{color:var(--pg-bargefleet)}
 #page-availability .page-title{color:var(--pg-availability)}
 #page-agents .page-title{color:var(--pg-agents)}
@@ -1747,7 +1749,7 @@ html[data-skin="harbour"]{
   --pg-timeline:#0B2545; --pg-alerts:#0B2545; --pg-bargefleet:#0B2545; --pg-availability:#0B2545;
   --pg-agents:#0B2545; --pg-reports:#0B2545; --pg-deals:#0B2545; --pg-commandcenter:#0B2545; --pg-checklist:#0B2545;
   --pg-records:#0B2545; --pg-deliverylog:#0B2545; --pg-archives:#0B2545; --pg-trash:#0B2545;
-  --pg-bargetracking:#0B2545;
+  --pg-bargetracking:#0B2545; --pg-trackrecord:#0B2545;
   --bg:#EEF2F7; --surface:#FFFFFF; --surface2:#F6F8FB; --surface3:#EEF2F7;
   --border:#E3E9F1; --border2:#EEF2F7;
   --text:#13233A; --sub:#33475F; --muted:#5B6E86;
@@ -3059,6 +3061,10 @@ function flowWelcomeGo(pageId) {
     <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="12" x2="22" y2="12"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="18" cy="12" r="2"/><line x1="6" y1="14" x2="6" y2="20"/><line x1="12" y1="9" x2="12" y2="20"/><line x1="18" y1="14" x2="18" y2="20"/></svg>
     Supply Timeline
   </a>
+  <a class="sidebar-item" role="button" tabindex="0" onclick="showPage('trackrecord')" id="nav-trackrecord" title="Track Record Watchlist">
+    <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+    Track Record
+  </a>
 
   <div class="sidebar-divider"></div>
   <div class="sidebar-section-label">Planning</div>
@@ -3360,22 +3366,6 @@ function flowWelcomeGo(pageId) {
         </div>
       </div>
     </div>
-
-  <!-- Track Record Watchlist — vessels with a flagged supply (outside laycan
-       after/before it, unready, inconsistent claim, dispute) in the last
-       TR_WATCH_MONTHS months, plus flagged vessels nominated again. Older flags
-       drop off this list by themselves; the history is kept and still flags a
-       returning vessel (card banner, bell, Generate Schedule). See records.js. -->
-  <div class="chart-card" id="dash-tr-card" style="margin-top:16px">
-    <div class="tr-watch-head"><div class="chart-title">Track Record Watchlist <span class="tr-watch-count" id="dash-tr-count"></span></div>
-      <button type="button" class="tr-min-btn" id="dash-tr-min" onclick="toggleTrWatchMin()" aria-expanded="true" aria-controls="dash-tr-body" title="Minimize the watchlist">– Minimize</button></div>
-    <div id="dash-tr-body">
-    <div class="chart-subtitle" id="dash-track-record-subtitle" style="margin-bottom:10px">Vessels that came outside laycan, were unready or disputed in the last 2 months</div>
-    <div id="dash-track-record-watchlist">
-      <div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No vessel came outside laycan, was unready or disputed in the last 2 months, and no flagged vessel is nominated.</div>
-    </div>
-    </div>
-  </div>
 
   <!-- Stock forecast & reload plan — traders only (operators have it on
        Barge Fleet, which traders can't open). renderDashReloadPlanner(). -->
@@ -3760,6 +3750,27 @@ function flowWelcomeGo(pageId) {
   <div class="tl" id="tl"></div>
 </div>
 
+<!-- ══════════════════════════════════════════════════
+     PAGE: TRACK RECORD WATCHLIST — vessels with a flagged supply (outside laycan
+     after/before it, unready, inconsistent claim, dispute) in the last
+     TR_WATCH_MONTHS months, plus flagged vessels nominated again. Older flags
+     drop off this list by themselves; the history is kept and still flags a
+     returning vessel (card banner, bell, Generate Schedule). See records.js.
+     Its own page since 31 Dec 2026 (it used to be a card on the Dashboard).
+══════════════════════════════════════════════════ -->
+<div class="page" id="page-trackrecord" data-section="operations">
+  <div class="page-header-row">
+    <div>
+      <div class="page-title">Track Record Watchlist <span class="tr-watch-count" id="dash-tr-count"></span></div>
+      <div class="page-subtitle" id="dash-track-record-subtitle">Vessels that came outside laycan, were unready or disputed in the last 2 months</div>
+    </div>
+  </div>
+  <div class="chart-card" id="dash-tr-card">
+    <div id="dash-track-record-watchlist">
+      <div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No vessel came outside laycan, was unready or disputed in the last 2 months, and no flagged vessel is nominated.</div>
+    </div>
+  </div>
+</div>
 <!-- ══════════════════════════════════════════════════
      PAGE: BARGE FLEET
 ══════════════════════════════════════════════════ -->
@@ -5098,6 +5109,7 @@ const PAGE_META = {
   schedule:     { title: 'Schedule Planner',            sub: 'Intelligent barge-vessel assignment · ROB impact · Conflict detection',     section: 'operations' },
   loading:      { title: 'Loading Operations',          sub: 'Terminal loading schedule — quantity, grade, and estimated duration',       section: 'planning' },
   timeline:     { title: 'Supply Timeline',             sub: 'Operational supply timeline — active vessels only',                        section: 'operations' },
+  trackrecord:  { title: 'Track Record Watchlist',      sub: 'Vessels that came outside laycan, were unready or disputed — and flagged vessels nominated again', section: 'operations' },
   alerts:       { title: 'Alerts & Notices',            sub: 'PAQ status · Barge ROB alerts · Replenishment · Schedule reminders',        section: 'operations' },
   bargefleet:   { title: 'Barge Fleet Configuration',   sub: 'Register barges, ROB, pump rates and operational parameters',               section: 'planning' },
   availability: { title: 'Availability Check',          sub: 'Next Supply Availability — multi-barge checker with split recommendation', section: 'planning' },
@@ -5168,6 +5180,7 @@ function showPage(id) {
   if (id === 'agents')       renderAgentDirectory();
   if (id === 'trash')        renderTrashBin();
   if (id === 'alerts')       refreshAlertsPage();
+  if (id === 'trackrecord')  renderTrackRecordWatchlist();
 }
 
 /* ─── Topbar overflow menu (Full Reset / Wipe Cloud / Clear All Data / Log Out) ─── */
@@ -5929,7 +5942,6 @@ function refreshDashboard() {
   _dashSafe('weather',  () => { refreshWeather(false); });
   _dashSafe('fleet',    () => renderDashFleetStatus());
   _dashSafe('reload planner', renderDashReloadPlanner);
-  _dashSafe('watchlist',() => renderTrackRecordWatchlist());
   _dashSafe('activity', () => renderDashActivity(savedRecs, []));
   _dashSafe('hero',     () => _renderDashHero(now, totalAlerts + _rlQueueCount + _idQueueCount));
 }
@@ -7189,7 +7201,8 @@ function _refreshGlobalAlertsBell() {
 }
 
 // 'inventory' (8 Dec 2026): traders see the sold / unsold stock too — the page only reads.
-const TRADER_ALLOWED_PAGES = ['dashboard', 'nominations', 'bargetracking', 'inventory'];
+// 'trackrecord' (31 Dec 2026): the watchlist left the Dashboard for its own page; traders saw it there, so they keep it (it only reads).
+const TRADER_ALLOWED_PAGES = ['dashboard', 'nominations', 'bargetracking', 'inventory', 'trackrecord'];
 
 function _roleTimeout(p, ms) {
   return Promise.race([p, new Promise(function(_, rej) { setTimeout(function() { rej(new Error('timed out')); }, ms); })]);
@@ -24388,7 +24401,7 @@ function _dlTombstonesFor(log) {
    inconsistent claim or was marked ⚠ Dispute.
    • The whole history counts (the Delivery Log starts July 2026) and a
      single flagged supply is enough — no minimum number of supplies.
-   • The Dashboard watchlist shows the last TR_WATCH_MONTHS months only
+   • The Track Record Watchlist page shows the last TR_WATCH_MONTHS months only
      (older flags drop off by themselves), plus any flagged vessel that is
      nominated again, whenever its flags were.
    • The history itself is never cleared: a vessel with an out-of-laycan
@@ -24665,15 +24678,17 @@ function _trSyncAlertsSoon() {
     if (typeof _globalAlertsPrevKeys !== 'undefined' && _globalAlertsPrevKeys && typeof _refreshGlobalAlertsBell === 'function') {
       try { _refreshGlobalAlertsBell(); } catch (e) {}
     }
-    if (_currentPage === 'dashboard') { try { renderTrackRecordWatchlist(); } catch (e) {} }
+    _trWatchRefreshIfShown();
   }, 600);
 }
 // After a pull / merge / first load: banners, bell and watchlist follow the Delivery Log.
 function _trAfterApply() {
   _trIndexCache = null; // a pulled / merged Delivery Log
   try { _trRefreshCardBanners(); } catch (e) {}
+  _trWatchRefreshIfShown(); // the Delivery Log changed: the open watchlist page follows at once
   _trSyncAlertsSoon();
 }
+function _trWatchRefreshIfShown() { try { if (_currentPage === 'trackrecord') renderTrackRecordWatchlist(); } catch (e) {} }
 // Generate Schedule: ONE summary warning (never blocks).
 function _trWarnSchedule() {
   const list = _trRenominated();
@@ -24683,23 +24698,10 @@ function _trWarnSchedule() {
   return list.length;
 }
 
-// The Dashboard watchlist: vessels with a flagged supply in the last
+// The Track Record Watchlist page: vessels with a flagged supply in the last
 // TR_WATCH_MONTHS months (rolling — older flags drop off by themselves; the
 // history stays), plus any vessel with an out-of-laycan past that is
 // nominated again, shown first.
-// "– Minimize" on the Track Record Watchlist: the card folds to its title (with the number of
-// vessels on it); remembered on this device.
-function _trWatchMinOn() { try { return localStorage.getItem('flow_trwatch_min') === '1'; } catch (e) { return false; } }
-function _trWatchMinApply() {
-  const on = _trWatchMinOn(), body = document.getElementById('dash-tr-body'), btn = document.getElementById('dash-tr-min'), card = document.getElementById('dash-tr-card');
-  if (body) body.hidden = on;
-  if (card) card.classList.toggle('is-min', on);
-  if (btn) { btn.textContent = on ? '▸ Show' : '– Minimize'; btn.setAttribute('aria-expanded', on ? 'false' : 'true'); btn.title = on ? 'Show the watchlist' : 'Minimize the watchlist'; }
-}
-function toggleTrWatchMin() {
-  try { localStorage.setItem('flow_trwatch_min', _trWatchMinOn() ? '0' : '1'); } catch (e) {}
-  _trWatchMinApply();
-}
 function _trWatchCount(n, again) {
   const el = document.getElementById('dash-tr-count'); if (!el) return;
   el.textContent = n ? '· ' + n + ' vessel' + (n !== 1 ? 's' : '') + (again ? ' · ' + again + ' nominated again' : '') : '';
@@ -24707,7 +24709,6 @@ function _trWatchCount(n, again) {
 function renderTrackRecordWatchlist() {
   const el = document.getElementById('dash-track-record-watchlist');
   if (!el) return;
-  _trWatchMinApply();
   const from = _trWatchFrom(), fromT = from.getTime();
   const fromLabel = from.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const sub = document.getElementById('dash-track-record-subtitle');
@@ -31217,12 +31218,8 @@ html[data-skin="harbour"] .main .nimp-tbl :is(input,select).nimp-idbad{border-co
 .activity-item.is-hold{background:var(--red-lt,#FAEAE8);border-radius:6px}
 .activity-item.is-hold .activity-title{color:var(--red,#AE3A2E)}
 .vcard.flash{outline:3px solid var(--red,#AE3A2E);outline-offset:2px}
-/* Track Record Watchlist: minimize */
-.tr-watch-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.tr-watch-count{font-size:11px;font-weight:600;color:var(--sub);margin-left:4px}
-.tr-min-btn{font-size:11px;font-weight:700;padding:4px 10px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--sub);cursor:pointer;font-family:inherit;white-space:nowrap}
-.tr-min-btn:hover{border-color:var(--azure-bd,#9cc3ee);color:var(--azure,#1f6fd1)}
-#dash-tr-card.is-min .tr-watch-head .chart-title{margin-bottom:0}
+/* Track Record Watchlist: the number of vessels beside the page title */
+.tr-watch-count{font-size:12px;font-weight:600;color:var(--sub);margin-left:4px}
 /* Inventory page (Planning): sold / unsold */
 .inv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px}
 .inv-card{padding:0 18px 16px;overflow:hidden}

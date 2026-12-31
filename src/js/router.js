@@ -10,6 +10,7 @@ const PAGE_META = {
   schedule:     { title: 'Schedule Planner',            sub: 'Intelligent barge-vessel assignment · ROB impact · Conflict detection',     section: 'operations' },
   loading:      { title: 'Loading Operations',          sub: 'Terminal loading schedule — quantity, grade, and estimated duration',       section: 'planning' },
   timeline:     { title: 'Supply Timeline',             sub: 'Operational supply timeline — active vessels only',                        section: 'operations' },
+  trackrecord:  { title: 'Track Record Watchlist',      sub: 'Vessels that came outside laycan, were unready or disputed — and flagged vessels nominated again', section: 'operations' },
   alerts:       { title: 'Alerts & Notices',            sub: 'PAQ status · Barge ROB alerts · Replenishment · Schedule reminders',        section: 'operations' },
   bargefleet:   { title: 'Barge Fleet Configuration',   sub: 'Register barges, ROB, pump rates and operational parameters',               section: 'planning' },
   availability: { title: 'Availability Check',          sub: 'Next Supply Availability — multi-barge checker with split recommendation', section: 'planning' },
@@ -80,6 +81,7 @@ function showPage(id) {
   if (id === 'agents')       renderAgentDirectory();
   if (id === 'trash')        renderTrashBin();
   if (id === 'alerts')       refreshAlertsPage();
+  if (id === 'trackrecord')  renderTrackRecordWatchlist();
 }
 
 /* ─── Topbar overflow menu (Full Reset / Wipe Cloud / Clear All Data / Log Out) ─── */

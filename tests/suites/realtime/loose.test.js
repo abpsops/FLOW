@@ -22,7 +22,7 @@ async function fyProbe(app) {
   return app.page.evaluate(async () => {
     showPage('dashboard'); try { refreshDashboard(); } catch (e) {}
     await new Promise(r => setTimeout(r, 300));
-    const dash = { title: document.getElementById('dash-monthly-qty-title').textContent, sub: document.getElementById('dash-monthly-qty-subtitle').textContent, track: document.getElementById('dash-track-record-subtitle').textContent };
+    const dash = { title: document.getElementById('dash-monthly-qty-title').textContent, sub: document.getElementById('dash-monthly-qty-subtitle').textContent, track: (showPage('trackrecord'), document.getElementById('dash-track-record-subtitle').textContent) };
     showPage('reports'); try { renderReportCharts(_savedSupplies); } catch (e) {}
     await new Promise(r => setTimeout(r, 300));
     const sel = document.getElementById('rep-monthly-qty-year-select');

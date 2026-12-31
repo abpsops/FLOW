@@ -1,0 +1,21 @@
+<!-- ══════════════════════════════════════════════════
+     PAGE: TRACK RECORD WATCHLIST — vessels with a flagged supply (outside laycan
+     after/before it, unready, inconsistent claim, dispute) in the last
+     TR_WATCH_MONTHS months, plus flagged vessels nominated again. Older flags
+     drop off this list by themselves; the history is kept and still flags a
+     returning vessel (card banner, bell, Generate Schedule). See records.js.
+     Its own page since 31 Dec 2026 (it used to be a card on the Dashboard).
+══════════════════════════════════════════════════ -->
+<div class="page" id="page-trackrecord" data-section="operations">
+  <div class="page-header-row">
+    <div>
+      <div class="page-title">Track Record Watchlist <span class="tr-watch-count" id="dash-tr-count"></span></div>
+      <div class="page-subtitle" id="dash-track-record-subtitle">Vessels that came outside laycan, were unready or disputed in the last 2 months</div>
+    </div>
+  </div>
+  <div class="chart-card" id="dash-tr-card">
+    <div id="dash-track-record-watchlist">
+      <div style="font-size:12px;color:var(--muted);text-align:center;padding:20px">No vessel came outside laycan, was unready or disputed in the last 2 months, and no flagged vessel is nominated.</div>
+    </div>
+  </div>
+</div>

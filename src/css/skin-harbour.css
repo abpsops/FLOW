@@ -41,7 +41,7 @@ html[data-skin="harbour"]{
   --pg-timeline:#0B2545; --pg-alerts:#0B2545; --pg-bargefleet:#0B2545; --pg-availability:#0B2545;
   --pg-agents:#0B2545; --pg-reports:#0B2545; --pg-deals:#0B2545; --pg-commandcenter:#0B2545; --pg-checklist:#0B2545;
   --pg-records:#0B2545; --pg-deliverylog:#0B2545; --pg-archives:#0B2545; --pg-trash:#0B2545;
-  --pg-bargetracking:#0B2545;
+  --pg-bargetracking:#0B2545; --pg-trackrecord:#0B2545;
   --bg:#EEF2F7; --surface:#FFFFFF; --surface2:#F6F8FB; --surface3:#EEF2F7;
   --border:#E3E9F1; --border2:#EEF2F7;
   --text:#13233A; --sub:#33475F; --muted:#5B6E86;

@@ -76,6 +76,7 @@
   --pg-loading:      #C4841C;
   --pg-timeline:     #3A57A0;
   --pg-alerts:       #A23347;
+  --pg-trackrecord:  #9A4B1E;
   --pg-bargefleet:   #A17A22;
   --pg-availability: #AD611C;
   --pg-agents:       #8A6D2E;
@@ -487,6 +488,7 @@ body.sidebar-collapsed .sidebar{width:0;min-width:0;border-right-color:transpare
 #page-bargetracking .page-title{color:var(--pg-bargetracking)}
 #page-timeline .page-title{color:var(--pg-timeline)}
 #page-alerts .page-title{color:var(--pg-alerts)}
+#page-trackrecord .page-title{color:var(--pg-trackrecord)}
 #page-bargefleet .page-title{color:var(--pg-bargefleet)}
 #page-availability .page-title{color:var(--pg-availability)}
 #page-agents .page-title{color:var(--pg-agents)}

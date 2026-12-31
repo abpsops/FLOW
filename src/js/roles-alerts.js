@@ -133,7 +133,8 @@ function _refreshGlobalAlertsBell() {
 }
 
 // 'inventory' (8 Dec 2026): traders see the sold / unsold stock too — the page only reads.
-const TRADER_ALLOWED_PAGES = ['dashboard', 'nominations', 'bargetracking', 'inventory'];
+// 'trackrecord' (31 Dec 2026): the watchlist left the Dashboard for its own page; traders saw it there, so they keep it (it only reads).
+const TRADER_ALLOWED_PAGES = ['dashboard', 'nominations', 'bargetracking', 'inventory', 'trackrecord'];
 
 function _roleTimeout(p, ms) {
   return Promise.race([p, new Promise(function(_, rej) { setTimeout(function() { rej(new Error('timed out')); }, ms); })]);

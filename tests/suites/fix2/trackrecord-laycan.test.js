@@ -196,26 +196,47 @@ const nom = (nomUid, name, daysAhead) => { const eta = new Date(NOW + daysAhead 
     check('T6 a late supply saved: the open card of the same vessel shows the banner at once', twin.before === '' && /Came after its laycan 1×/.test(twin.after), twin);
   });
 
-  /* T7 — "– Minimize": folds the watchlist to its title with the count; remembered on this device */
-  await scenario('T7 minimize', async (openT) => {
+  /* T7 — the watchlist is its own page (Operations → Track Record), no longer a card on the Dashboard */
+  await scenario('T7 its own page', async (openT) => {
     const dl = log([['delayed', ent('STAR NINA', 10)], ['timely', ent('MV ATREBATES', 12, { flagUnready: true })]]);
     const db = H.createDb({ workspace: U.seedPayload({ deliveryLog: dl, vessels: [nom('n1', 'STAR NINA', 3)] }), realtime: false });
     const A = await openT(db, 'user-operator');
-    const st = p => p.evaluate(() => { try { flowWelcomeGo('dashboard'); } catch (e) {} showPage('dashboard'); renderTrackRecordWatchlist(); const b = document.getElementById('dash-tr-body'), btn = document.getElementById('dash-tr-min');
-      return { hidden: b.hidden, shown: b.offsetHeight > 0, btn: btn.textContent, exp: btn.getAttribute('aria-expanded'), count: document.getElementById('dash-tr-count').textContent, rows: document.querySelectorAll('#dash-track-record-watchlist details.tr-watch-row').length, ls: localStorage.getItem('flow_trwatch_min') }; });
-    const s0 = await st(A.page);
-    check('T7 open by default: "– Minimize", the list shows, title count "· 2 vessels · 1 nominated again"', !s0.hidden && s0.shown && s0.btn === '– Minimize' && s0.exp === 'true' && s0.rows === 2 && s0.count === '· 2 vessels · 1 nominated again', s0);
-    await A.page.evaluate(() => toggleTrWatchMin());
-    const s1 = await st(A.page);
-    check('T7 Minimize: the list folds away (title + count stay), button "▸ Show", remembered', s1.hidden && !s1.shown && s1.btn === '▸ Show' && s1.exp === 'false' && s1.count === s0.count && s1.ls === '1', s1);
-    await A.page.reload({ waitUntil: 'load' }); await sleep(2500); await U.helpers(A);
-    const s2 = await st(A.page);
-    check('T7 after a reload it stays minimized', s2.hidden && s2.btn === '▸ Show', s2);
-    await A.page.evaluate(() => document.getElementById('dash-tr-min').click());
-    const s3 = await st(A.page);
-    check('T7 Show: the list is back, same rows', !s3.hidden && s3.shown && s3.btn === '– Minimize' && s3.rows === 2 && s3.ls === '0', s3);
-    const sync = U.row(db).payload.state;
-    check('T7 nothing about it is saved to the workspace (device only)', !JSON.stringify(sync).includes('trwatch'));
+    const s0 = await A.page.evaluate(() => { try { flowWelcomeGo('dashboard'); } catch (e) {} localStorage.setItem('flow_trwatch_min', '1'); // an old "minimized" choice of this device must not hide the page
+      showPage('dashboard'); refreshDashboard();
+      const dash = document.getElementById('page-dashboard'), nav = document.getElementById('nav-trackrecord'); let sec = '';
+      for (let e = nav.previousElementSibling; e; e = e.previousElementSibling) if (e.classList.contains('sidebar-section-label')) { sec = e.textContent.trim(); break; }
+      const onDash = !!dash.querySelector('#dash-track-record-watchlist, #dash-tr-card') || /Track Record Watchlist/.test(dash.textContent);
+      nav.click();
+      const page = document.getElementById('page-trackrecord'), list = document.getElementById('dash-track-record-watchlist');
+      return { onDash, sec, label: nav.textContent.trim(), after: nav.previousElementSibling.id, active: page.classList.contains('active') && nav.classList.contains('active') && !dash.classList.contains('active'), cur: _currentPage,
+        top: document.getElementById('topbar-page-title').textContent, secLabel: document.getElementById('topbar-section-label').textContent, inPage: page.contains(list), shown: list.offsetHeight > 0,
+        rows: [...list.querySelectorAll('details.tr-watch-row')].map(r => r.dataset.vessel), count: document.getElementById('dash-tr-count').textContent, sub: document.getElementById('dash-track-record-subtitle').textContent,
+        how: /How this works/.test(list.textContent), min: !!document.getElementById('dash-tr-min') || typeof toggleTrWatchMin === 'function' }; });
+    check('T7 the Dashboard no longer shows the watchlist', s0.onDash === false, s0);
+    check('T7 the sidebar has "Track Record" under Operations (after Supply Timeline); it opens its own page with the title on top', s0.sec === 'Operations' && s0.label === 'Track Record' && s0.after === 'nav-timeline' && s0.active && s0.cur === 'trackrecord' && s0.top === 'Track Record Watchlist' && s0.secLabel === 'Operations', s0);
+    check('T7 the page lists the same vessels (the one nominated again first), with the count, the period and "How this works" — and no Minimize button any more', s0.inPage && s0.shown && JSON.stringify(s0.rows) === JSON.stringify(['STAR NINA', 'ATREBATES']) && s0.count === '· 2 vessels · 1 nominated again' && /\(last 2 months\)/.test(s0.sub) && s0.how && s0.min === false, s0);
+    // a supply logged while the page is open: the list follows without leaving the page
+    const s1 = await A.page.evaluate(async () => { const k = Object.keys(_deliveryLog)[0]; const e0 = _deliveryLog[k].delayed[0];
+      _deliveryLog[k].delayed.push(Object.assign({}, e0, { id: 'late-new', vessel: 'NEW LATECOMER', checklistUid: 'cl-new', nomUid: 'nu-new' })); _saveDeliveryLog();
+      await new Promise(r => setTimeout(r, 900));
+      return { cur: _currentPage, rows: [...document.querySelectorAll('#dash-track-record-watchlist details.tr-watch-row')].map(r => r.dataset.vessel), count: document.getElementById('dash-tr-count').textContent }; });
+    check('T7 a delivery flagged while the page is open appears on it at once', s1.cur === 'trackrecord' && s1.rows.includes('NEW LATECOMER') && s1.rows.length === 3 && /^· 3 vessels/.test(s1.count), s1);
+    // "nominated again" still leads to the vessel's card
+    const s2 = await A.page.evaluate(async () => { const row = document.querySelector('#dash-track-record-watchlist details.tr-watch-row[data-vessel="STAR NINA"]'); row.open = true; row.querySelector('.tr-again-line').click();
+      await new Promise(r => setTimeout(r, 400)); return _currentPage; });
+    check('T7 the "nominated again" line opens the vessel on Vessel Nominations', s2 === 'nominations', s2);
+  });
+
+  /* T8 — a trader saw the watchlist on the Dashboard, so the trader keeps the page (read only) */
+  await scenario('T8 trader', async (openT) => {
+    const dl = log([['delayed', ent('STAR NINA', 10)]]);
+    const db = H.createDb({ workspace: U.seedPayload({ deliveryLog: dl }), realtime: false });
+    const T = await openT(db, 'user-trader');
+    const w0 = U.writes(db, 'user-trader').length;
+    const t = await T.page.evaluate(() => { try { flowWelcomeGo('dashboard'); } catch (e) {} const nav = document.getElementById('nav-trackrecord'); nav.click();
+      return { trader: isTrader(), nav: nav.style.display !== 'none', cur: _currentPage, active: document.getElementById('page-trackrecord').classList.contains('active'), rows: [...document.querySelectorAll('#dash-track-record-watchlist details.tr-watch-row')].map(r => r.dataset.vessel) }; });
+    await sleep(1200);
+    check('T8 a trader has the Track Record Watchlist page too, with the same list, and it writes nothing', t.trader && t.nav && t.cur === 'trackrecord' && t.active && JSON.stringify(t.rows) === JSON.stringify(['STAR NINA']) && U.writes(db, 'user-trader').length === w0, t);
   });
 
   await browser.close();
