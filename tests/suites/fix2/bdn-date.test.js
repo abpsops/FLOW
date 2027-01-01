@@ -4,7 +4,8 @@
      saving updates the checklist row too; a date can be cleared
    • Monthly Report (Excel + PDF): "BDN Date (VLSFO)" / "BDN Date (LSMGO)" columns instead of
      the supply date and time; not entered yet → the supply day (no time; no "*" or note since 7 Dec 2026);
-     nothing for a grade not supplied; the month a supply counts in is unchanged
+     nothing for a grade not supplied (since 1 Jan 2027 the BDN date also decides the day a supply
+     is filed on: suite fix-bdn-supply-date)
    • the archive PDF keeps its Date column; synced to another device
    node suites/fix2/bdn-date.test.js [appDir] */
 const path = require('path');
@@ -90,7 +91,9 @@ async function scenario(browser, name, fn) {
     const cr = U.row(db).payload.records.find(x => x.id === 'r1');
     check('B2 saved: the record (and the checklist row it came from) has the new date, the cleared one is empty, nothing else changed', JSON.stringify(r.rec) === '["2026-11-01","",120,"BDN-2"]' && JSON.stringify(r.cl) === '["2026-11-01",""]' && cr.bdnDateV === '2026-11-01' && cr.bdnDateM === '', { r, cr: [cr.bdnDateV, cr.bdnDateM] });
     const B = await openT(db, 'user-operator2');
-    const b = await B.page.evaluate(() => { const x = _savedSupplies.find(y => y.id === 'r1'); return [x.bdnDateV, x.bdnDateM]; });
+    // since 1 Jan 2027 the BDN date is the supply date: the record moved to 1 Nov 2026 with it, so the
+    // next device finds it in that month's archive (suite fix-bdn-supply-date covers the move itself)
+    const b = await B.page.evaluate(() => { const x = _getAllReportRecords().find(y => y.id === 'r1'); return [x.bdnDateV, x.bdnDateM]; });
     check('B2 another device gets the BDN dates', JSON.stringify(b) === '["2026-11-01",""]', b);
   });
 
