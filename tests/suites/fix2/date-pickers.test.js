@@ -8,6 +8,10 @@
    • on a phone: Nominated Laycan takes a range and Actual ETA a date in the first days of January
    • the same on a computer
    • a day that cannot be picked looks it (greyed, struck through)
+   "and I don't want it to happen anymore in the coming years":
+   • with the clock set to 2 January 2028, 2030 and 2036: the same two fields take their dates
+   • on 30 December: a laycan across the year end ("30 Dec Y - 2 Jan Y+1") is taken and understood
+   • no picker in the app is given a date limit as text (the cause) — checked on the built page
    node suites/fix2/date-pickers.test.js [appDir] */
 const path = require('path');
 if (process.argv[2]) process.env.APP_DIR = path.resolve(process.argv[2]);
@@ -85,6 +89,55 @@ const showCal = async (page) => { await page.evaluate(() => { const c = document
     check(tag + ': no page errors', errs.length === 0, errs.slice(0, 3));
     await A.ctx.close();
   }
+  // ── the years to come: the page's clock is moved, nothing else ──
+  for (const Y of [2028, 2030, 2036]) {
+    const tag = 'P3 on 2 January ' + Y;
+    const db = H.createDb({ workspace: U.seedPayload({ vessels: [VESSEL] }), realtime: false });
+    const A = await U.open(browser, db, 'user-operator', { now: new Date(Date.UTC(Y, 0, 2, 6, 0, 0)) }); await U.helpers(A);
+    const page = A.page, press = async (p) => { await page.mouse.click(p.x, p.y); await page.waitForTimeout(300); };
+    const id = await page.evaluate(() => { try { flowWelcomeGo('dashboard'); } catch (e) {} showPage('nominations'); return document.querySelector('.vcard[id^="vessel-"]').id.replace('vessel-', ''); });
+    const clock = await page.evaluate(() => new Date().getFullYear());
+    await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }), '#v' + id + '-lc'); await page.waitForTimeout(300);
+    await page.click('#v' + id + '-lc'); await page.waitForTimeout(400); await showCal(page);
+    const st = await page.evaluate((id) => { const fp = _lcPickers[id], m = fp.config.minDate; return { min: [m.getFullYear(), m.getMonth(), m.getDate()], shows: [fp.currentYear, fp.currentMonth], ph: document.getElementById('v' + id + '-lc').placeholder }; }, id);
+    const a = await dayAt(page, 'January 5, ' + Y);
+    if (a && !a.blocked) { await press(a); const b = await dayAt(page, 'January 7, ' + Y); if (b) await press(b); }
+    const lc = await page.evaluate((id) => document.getElementById('v' + id + '-lc').value, id);
+    check(tag + ': the app runs in ' + Y + ', the calendar opens on January ' + Y + ' with 1 January 2026 as its earliest date', clock === Y && JSON.stringify(st.min) === '[2026,0,1]' && st.shows[0] === Y && st.shows[1] === 0 && st.ph.indexOf(String(Y)) >= 0, { clock, st });
+    check(tag + ': the laycan takes "5-7 Jan ' + Y + '"', lc === '5-7 Jan ' + Y, { lc, a });
+    await page.evaluate(() => { try { Object.values(_lcPickers).forEach(f => f.close()); } catch (e) {} });
+    await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }), '#v' + id + '-eta'); await page.waitForTimeout(300);
+    await page.click('#v' + id + '-eta'); await page.waitForTimeout(400); await showCal(page);
+    const e = await dayAt(page, 'January 3, ' + Y);
+    if (e && !e.blocked) await press(e);
+    const r = await page.evaluate((id) => { const v = document.getElementById('v' + id + '-eta').value, d = parseDT(v), l = parseLaycan(document.getElementById('v' + id + '-lc').value); return { v, eta: d ? [d.getFullYear(), d.getMonth(), d.getDate()] : null, lc: l ? [l.from.getFullYear(), l.from.getDate(), l.to.getFullYear(), l.to.getDate()] : null }; }, id);
+    check(tag + ': the ETA takes 3 January ' + Y + ', and the app reads both dates in ' + Y, JSON.stringify(r.eta) === JSON.stringify([Y, 0, 3]) && JSON.stringify(r.lc) === JSON.stringify([Y, 5, Y, 7]), r);
+    const errs = U.realErrors(A);
+    check(tag + ': no page errors', errs.length === 0, errs.slice(0, 3));
+    await A.ctx.close();
+  }
+  { // a laycan across the year end, picked on 30 December
+    const Y = 2029, db = H.createDb({ workspace: U.seedPayload({ vessels: [VESSEL] }), realtime: false });
+    const A = await U.open(browser, db, 'user-operator', { now: new Date(Date.UTC(Y, 11, 30, 6, 0, 0)) }); await U.helpers(A);
+    const page = A.page, press = async (p) => { await page.mouse.click(p.x, p.y); await page.waitForTimeout(300); };
+    const id = await page.evaluate(() => { try { flowWelcomeGo('dashboard'); } catch (e) {} showPage('nominations'); return document.querySelector('.vcard[id^="vessel-"]').id.replace('vessel-', ''); });
+    await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }), '#v' + id + '-lc'); await page.waitForTimeout(300);
+    await page.click('#v' + id + '-lc'); await page.waitForTimeout(400); await showCal(page);
+    const a = await dayAt(page, 'December 30, ' + Y); if (a && !a.blocked) await press(a);
+    await page.evaluate((id) => _lcPickers[id].changeMonth(1), id); await page.waitForTimeout(300);
+    const b = await dayAt(page, 'January 2, ' + (Y + 1)); if (b && !b.blocked) await press(b);
+    const r = await page.evaluate((id) => { const v = document.getElementById('v' + id + '-lc').value, l = parseLaycan(v); return { v, lc: l ? [l.from.getFullYear(), l.from.getMonth(), l.from.getDate(), l.to.getFullYear(), l.to.getMonth(), l.to.getDate()] : null }; }, id);
+    check('P4 on 30 December ' + Y + ': a laycan across the year end is taken ("30 Dec ' + Y + ' - 2 Jan ' + (Y + 1) + '") and understood', r.v === '30 Dec ' + Y + ' - 2 Jan ' + (Y + 1) && JSON.stringify(r.lc) === JSON.stringify([Y, 11, 30, Y + 1, 0, 2]), { r, a, b });
+    check('P4 no page errors', U.realErrors(A).length === 0, U.realErrors(A).slice(0, 3));
+    await A.ctx.close();
+  }
+  { // the cause, checked on the built page: no picker is given a date limit or a start date as text
+    const html = require('fs').readFileSync(path.join(U.APP, 'index.html'), 'utf8');
+    const bad = html.match(/\b(minDate|maxDate|defaultDate)\s*:\s*['"`][^'"`]*['"`]/g) || [];
+    const pickers = (html.match(/flatpickr\(/g) || []).length, shared = (html.match(/minDate\s*:\s*_FP_MIN_DATE/g) || []).length;
+    check('P5 no picker in the app is given its date limit as text; the six dated pickers share one real date', bad.length === 0 && pickers >= 8 && shared === 6, { bad, pickers, shared });
+  }
+
   await browser.close();
   console.log(`\ndate-pickers: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

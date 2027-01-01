@@ -293,6 +293,15 @@ async function openApp(browser, db, opts) {
   }, opts.context || {}));
   const errors = [];
   let page = null;
+  // opts.now (Date or ms): the page's clock starts at that moment and runs on from there —
+  // for what must keep working in the years to come. Only "now" moves: timers are untouched.
+  if (opts.now != null) {
+    await ctx.addInitScript((t) => {
+      const Real = Date, off = t - Real.now();
+      class FlowDate extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); } static now() { return Real.now() + off; } }
+      window.Date = FlowDate;
+    }, +new Date(opts.now));
+  }
   await ctx.exposeFunction('__mockDb', (s) => JSON.stringify(handleAndBroadcast(db, JSON.parse(s), page)));
   const uid = opts.uid || 'user-operator';
   const ls = opts.localStorage || {};
