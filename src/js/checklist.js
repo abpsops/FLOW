@@ -494,6 +494,38 @@ function _bdnYmd(v) {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); // no 31 Feb: the date must exist
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? s : '';
 }
+/* "The BDN date is the supply date" (1 Jan 2027): a supply planned for 31 Dec 20:00 whose BDN is
+   dated 1 Jan was delivered on 1 Jan — the record is filed on the BDN day, which is the month
+   Saved Records and every report count it in. (It used to keep the planned moment, so that
+   supply was filed — and at once archived — under December.)
+   • both grades dated: the later day (the delivery was complete then)
+   • no BDN date, or the BDN day is the planned day: the planned moment, as before
+   • a BDN dated after today cannot be a delivery yet: the planned moment
+   • the time of day stays the planned one, but never later than `now`
+   Returns a Date, or null when there is neither a planned moment nor a BDN date. */
+function _supplyDateByBdn(planned, bdnV, bdnM, now) {
+  const p = planned ? new Date(planned) : null, ok = !!(p && !isNaN(p.getTime()));
+  const n = now instanceof Date && !isNaN(now.getTime()) ? now : new Date();
+  const ymd = [_bdnYmd(bdnV), _bdnYmd(bdnM)].filter(Boolean).sort().pop();
+  if (!ymd) return ok ? p : null;
+  const m = ymd.split('-').map(Number);
+  if (new Date(m[0], m[1] - 1, m[2]) > n) return ok ? p : null;
+  if (ok && p.getFullYear() === m[0] && p.getMonth() === m[1] - 1 && p.getDate() === m[2]) return p;
+  const t = ok ? p : n, d = new Date(m[0], m[1] - 1, m[2], t.getHours(), t.getMinutes(), 0, 0);
+  return d > n ? new Date(n.getFullYear(), n.getMonth(), n.getDate(), n.getHours(), n.getMinutes(), 0, 0) : d;
+}
+// Whole days between two moments' calendar days (b − a).
+function _dayDiff(a, b) {
+  return Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
+}
+// A BDN date more than a week away from the planned day is more often a slip of the year or the
+// month than a real delivery day — and it decides the month the supply is counted in: ask first.
+const _BDN_FAR_DAYS = 7;
+function _bdnFarMsg(vessel, from, to) {
+  const n = _dayDiff(from, to);
+  return 'The BDN date puts this supply on ' + fmt24(to).slice(0, 11).trim() + ' — ' + Math.abs(n) + ' days ' + (n < 0 ? 'before' : 'after') + ' ' + fmt24(from).slice(0, 11).trim() +
+    ' (' + (vessel || 'this vessel') + ').\n\nThe BDN date is the supply date: the record is filed, and counted in the reports, on that day.\n\nPress OK if the BDN date is right, or Cancel to go back and correct it.';
+}
 function clUpdateBdnDate(uid, field, val) {
   const rec = _checklistRecords[uid];
   if (!rec || rec.lockedAt) return;
@@ -581,6 +613,12 @@ async function saveChecklistRecord(uid) {
   rec.bdnDateV = inpBdv ? _bdnYmd(inpBdv.value) : _bdnYmd(rec.bdnDateV);
   rec.bdnDateM = inpBdm ? _bdnYmd(inpBdm.value) : _bdnYmd(rec.bdnDateM);
 
+  // The BDN date is the supply date (see _supplyDateByBdn) — asked first when it is far from the plan.
+  const _planDate = rec.supplyDate ? new Date(rec.supplyDate) : null, _planOk = !!(_planDate && !isNaN(_planDate.getTime()));
+  const _bdnDate = _supplyDateByBdn(rec.supplyDate, rec.bdnDateV, rec.bdnDateM, new Date());
+  const _byBdn = !!(_bdnDate && (rec.bdnDateV || rec.bdnDateM) && (!_planOk || _bdnDate.getTime() !== _planDate.getTime()));
+  if (_byBdn && _planOk && Math.abs(_dayDiff(_planDate, _bdnDate)) > _BDN_FAR_DAYS && !confirm(_bdnFarMsg(rec.vessel, _planDate, _bdnDate))) return;
+
   // Also update input display to confirm what was captured
   if (inpV) inpV.value = actV > 0 ? actV : (inpV.value || '');
   if (inpM) inpM.value = actM > 0 ? actM : (inpM.value || '');
@@ -607,7 +645,7 @@ async function saveChecklistRecord(uid) {
 
   // supplyDate is an ISO string once the record has been through a JSON
   // reload/sync — fmt24() needs a Date, or dateStr was persisted as '—'.
-  const _sDate = rec.supplyDate ? new Date(rec.supplyDate) : null;
+  const _sDate = _byBdn ? _bdnDate : (rec.supplyDate ? new Date(rec.supplyDate) : null);
   const _sDateOk = !!(_sDate && !isNaN(_sDate.getTime()));
   const supplyRec = {
     id: _clSupplyRecordId(rec),  // one id per nomination's supply — see _clSupplyRecordId
@@ -681,7 +719,8 @@ async function saveChecklistRecord(uid) {
     if(!br||!br.length) br=(_bargeConfig||[]).map(function(b){return {id:b.id,name:b.name};});
     if(br&&br.length) renderBargeTabsAndTL(_lastSched,br);
   }
-  showToast(rec.vessel + ' — supply logged (VLSFO ' + Math.round(actV).toLocaleString() + ' MT, MGO ' + Math.round(actM).toLocaleString() + ' MT)', 'success');
+  showToast(rec.vessel + ' — supply logged (VLSFO ' + Math.round(actV).toLocaleString() + ' MT, MGO ' + Math.round(actM).toLocaleString() + ' MT)' +
+    (_byBdn ? ' — filed on ' + fmt24(_sDate).slice(0, 11).trim() + ', the BDN date' : ''), 'success');
 }
 
 function deleteChecklistRecord(uid) {

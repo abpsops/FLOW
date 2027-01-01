@@ -549,6 +549,40 @@ function _logDelivery(rec, supplyRec) {
   _saveDeliveryLog();
 }
 
+/* A saved record's supply date changed (Edit Record, or its BDN date): its Delivery Log entries
+   follow it — the new date on them, and into the new month when the month changed. (They used
+   to stay where the supply was first logged: a supply saved for 1 Jan and corrected to 29 Dec
+   kept counting in January's log.) The month left keeps a deletion mark for the row, so a
+   device that still has the entry there does not bring it back — except for the shared
+   'v_<vessel>' rows of old records, whose mark would also remove the ship's other calls. */
+function _dlRefile(saved) {
+  if (!saved || !saved.id || !saved.supplyDate) return false;
+  const newKey = _dlMonthKey(saved.supplyDate), now = Date.now();
+  let touched = false;
+  Object.keys(_deliveryLog || {}).forEach(function(key) {
+    const month = _deliveryLog[key];
+    if (!month || typeof month !== 'object') return;
+    ['timely', 'delayed', 'disputes'].forEach(function(b) {
+      if (!Array.isArray(month[b])) return;
+      const mine = month[b].filter(function(e) { return e && !e.deleted && e.id === saved.id; });
+      if (!mine.length) return;
+      mine.forEach(function(e) {
+        if (e.supplyDate === saved.supplyDate && e.dateStr === saved.dateStr && key === newKey) return;
+        const moved = Object.assign({}, e, { supplyDate: saved.supplyDate, dateStr: saved.dateStr, updatedAt: now });
+        if (key === newKey) { month[b][month[b].indexOf(e)] = moved; touched = true; return; }
+        month[b] = month[b].filter(function(x) { return x !== e; });
+        if (e.checklistUid && String(e.checklistUid).indexOf('v_') !== 0) _dlTombstone(month, e.checklistUid, now);
+        const to = _dlEnsureMonth(newKey), i = to[b].findIndex(function(x) { return x && x.id === saved.id; });
+        if (i >= 0) to[b][i] = moved; else to[b].push(moved);
+        if (e.checklistUid && to.removed && to.removed[e.checklistUid]) delete to.removed[e.checklistUid];
+        touched = true;
+      });
+    });
+  });
+  if (touched) _saveDeliveryLog();
+  return touched;
+}
+
 // Adds, updates or clears (isDispute:false, kept so the change syncs and
 // wins the merge) this delivery's entry in month.disputes.
 function _dlSetDispute(month, base, isDispute, notes) {

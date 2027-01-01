@@ -222,6 +222,17 @@ async function _saveEditRecord(s) {
     upd.supplyDate = d.toISOString();
     upd.dateStr = fmt24(d);
   }
+  // The BDN date is the supply date: a changed BDN date moves the record to that day, unless the
+  // supply date itself was set in this same edit (then that is what the user wants).
+  let _byBdn = false;
+  if (changed.indexOf('dateStr') < 0 && (changed.indexOf('bdnDateV') >= 0 || changed.indexOf('bdnDateM') >= 0) && typeof _supplyDateByBdn === 'function') {
+    const from = cur.supplyDate ? _parseDateLocal(cur.supplyDate) : null, fromOk = !!(from && !isNaN(from.getTime()));
+    const to = _supplyDateByBdn(fromOk ? from : null, now.bdnDateV, now.bdnDateM, new Date());
+    if (to && (now.bdnDateV || now.bdnDateM) && (!fromOk || _dayDiff(from, to) !== 0)) {
+      if (fromOk && Math.abs(_dayDiff(from, to)) > _BDN_FAR_DAYS && !confirm(_bdnFarMsg(cur.vessel, from, to))) return;
+      upd.supplyDate = to.toISOString(); upd.dateStr = fmt24(to); _byBdn = true;
+    }
+  }
   // A colleague changed the same field after this dialog was opened: ask before overwriting.
   const clash = changed.filter(function(k) { return k !== 'dateStr' && JSON.stringify(_erRecVal(cur, k)) !== JSON.stringify(_erRecVal(orig, k)); });
   if (changed.indexOf('dateStr') >= 0 && (cur.supplyDate !== orig.supplyDate || cur.dateStr !== orig.dateStr)) clash.push('dateStr');
@@ -242,12 +253,13 @@ async function _saveEditRecord(s) {
       _sameDelivery(Object.assign({}, _cr, { checklistUid: saved.checklistUid, supplyDate: _cr.supplyDate || _cr.lockedAt }), cur))) {
     _cr.bdnV = saved.bdnV || ''; _cr.bdnM = saved.bdnM || ''; _cr.bdnDateV = _bdnYmd(saved.bdnDateV); _cr.bdnDateM = _bdnYmd(saved.bdnDateM);
   }
+  if (upd.supplyDate && typeof _dlRefile === 'function') _dlRefile(saved); // its Delivery Log entries follow the new date
   await saveSharedRecords();
   if (_erSession === s) closeEditRecord();
   renderSavedRecords();
   renderLiveROBDashboard();
   _refreshReportViews();
-  showToast('Record updated for ' + (saved.vessel || 'vessel'), 'success');
+  showToast('Record updated for ' + (saved.vessel || 'vessel') + (_byBdn ? ' — now filed on ' + fmt24(_parseDateLocal(saved.supplyDate)).slice(0, 11).trim() + ', the BDN date' : ''), 'success');
   setTimeout(() => {
     const row = document.getElementById(`srrow-${savedId}`);
     if (row) { row.style.transition='background .2s'; row.style.background='var(--green-lt)'; setTimeout(()=>{ row.style.background=''; },1400); }

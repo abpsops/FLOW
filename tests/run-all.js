@@ -85,6 +85,7 @@ const SUITES = [
   ['fix-reports-fy', 'suites/fix2/reports-fy.test.js', 'Reports & Analytics tiles = the Bunker Quantity chart: the current FY from January; number of deliveries and average blank in 2026, counted from January 2027; Download Analytics the same'],
   ['fix-weather', 'suites/fix2/weather.test.js', 'Weather strip in the Dashboard banner: wind (with gusts) / sea / swell at the Fujairah + Khor Fakkan anchorages from Open-Meteo (sea grid point), kept in the browser only, asks again after 30 min or on a click, service down / marine down, nothing before sign-in, trader, real CSP; the large card is gone'],
   ['fix-date-pickers', 'suites/fix2/date-pickers.test.js', 'Date pickers after the year changes: the earliest date is 1 January 2026 in every picker; laycan and ETA take a date in the first days of January on a phone and on a computer; a blocked day looks blocked; the same with the clock set to 2028, 2030 and 2036 and across a year end; no picker is given a date limit as text'],
+  ['fix-bdn-supply-date', 'suites/fix2/bdn-supply-date.test.js', 'The BDN date is the supply date: a saved supply is filed on its BDN day (planned 31 Dec, BDN 1 Jan = January); a far-off BDN date is asked first; Edit Record: a changed BDN date moves the record; the Delivery Log entries follow a changed supply date'],
   ['vessel-ids', 'suites/nominations/ids.test.js', 'IMO + MMSI on nominations: rules, card states, auto-move, look up, legacy move, sync, Needs Attention, warnings, placeholders, import'],
 ];
 
