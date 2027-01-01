@@ -893,11 +893,15 @@ function populateBargeDropdowns() {
 }
 
 /* ─── FLATPICKR ─── */
+// Earliest date every picker offers. It MUST be a Date: a text like '2026-01-01' is read by
+// flatpickr with the picker's own display format ('j M Y'), which took "20" as the day and the
+// CURRENT year — so from 1 Jan 2027 every day before 20 Jan 2027 was blocked.
+const _FP_MIN_DATE = new Date(2026, 0, 1);
 const _lcPickers={}, _etaPickers={};
 function openLaycanPicker(id) {
   const inp=document.getElementById(`v${id}-lc`);if(!inp)return;
   if(_lcPickers[id]){_lcPickers[id].open();return;}
-  _lcPickers[id]=flatpickr(inp,{mode:'range',dateFormat:'j M Y',allowInput:false,disableMobile:true,minDate:'2026-01-01',
+  _lcPickers[id]=flatpickr(inp,{mode:'range',dateFormat:'j M Y',allowInput:false,disableMobile:true,minDate:_FP_MIN_DATE,
     onReady(_,__,fp){fp.open();},
     onChange(dates,dateStr){
       if(dates.length===2){
@@ -921,7 +925,7 @@ function openETAPicker(id) {
   // time (a silent local edit). Keep the full value and put it back.
   const keep=inp.value;
   const restore=function(){if(!keep)return;const w=_cardEtaWin(id),d=parseDT(keep);inp.value=(w&&d)?_etaPickerStr(_etaFrameStart(d,w)):keep;};
-  _etaPickers[id]=flatpickr(inp,{enableTime:!win,time_24hr:true,dateFormat:win?'j M Y':'j M Y H:i',allowInput:false,minuteIncrement:30,disableMobile:true,minDate:'2026-01-01',
+  _etaPickers[id]=flatpickr(inp,{enableTime:!win,time_24hr:true,dateFormat:win?'j M Y':'j M Y H:i',allowInput:false,minuteIncrement:30,disableMobile:true,minDate:_FP_MIN_DATE,
     onReady(_,__,fp){fp.open();},
     onClose(){const w=_cardEtaWin(id);if(!w)return;const d=parseDT(inp.value);if(d){const v=_etaPickerStr(_etaFrameStart(d,w));if(inp.value!==v)inp.value=v;}},
     onChange(dates){if(dates.length===1){let d=dates[0];const w=_cardEtaWin(id);if(w)d=_etaFrameStart(d,w);inp.value=_etaPickerStr(d);upd(id);}}});
@@ -934,6 +938,6 @@ function openETAPicker(id) {
 }
 
 let _reportFromPicker=null,_reportToPicker=null;
-function openReportFromPicker(){const inp=document.getElementById('report-from');if(!inp)return;if(_reportFromPicker){_reportFromPicker.open();return;}_reportFromPicker=flatpickr(inp,{dateFormat:'j M Y',allowInput:false,disableMobile:true,minDate:'2026-01-01',onReady(_,__,fp){fp.open();},onChange(){renderMonthlyPreview();}});_reportFromPicker.open();}
-function openReportToPicker(){const inp=document.getElementById('report-to');if(!inp)return;if(_reportToPicker){_reportToPicker.open();return;}_reportToPicker=flatpickr(inp,{dateFormat:'j M Y',allowInput:false,disableMobile:true,minDate:'2026-01-01',onReady(_,__,fp){fp.open();},onChange(){renderMonthlyPreview();}});_reportToPicker.open();}
+function openReportFromPicker(){const inp=document.getElementById('report-from');if(!inp)return;if(_reportFromPicker){_reportFromPicker.open();return;}_reportFromPicker=flatpickr(inp,{dateFormat:'j M Y',allowInput:false,disableMobile:true,minDate:_FP_MIN_DATE,onReady(_,__,fp){fp.open();},onChange(){renderMonthlyPreview();}});_reportFromPicker.open();}
+function openReportToPicker(){const inp=document.getElementById('report-to');if(!inp)return;if(_reportToPicker){_reportToPicker.open();return;}_reportToPicker=flatpickr(inp,{dateFormat:'j M Y',allowInput:false,disableMobile:true,minDate:_FP_MIN_DATE,onReady(_,__,fp){fp.open();},onChange(){renderMonthlyPreview();}});_reportToPicker.open();}
 
