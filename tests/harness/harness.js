@@ -284,12 +284,13 @@ function weatherFixture(kind, url) {
 async function openApp(browser, db, opts) {
   opts = Object.assign({}, opts || {});
   opts.appDir = opts.appDir || APP_DIR;
-  const ctx = await browser.newContext({
+  // opts.context: extra context options (a phone: { hasTouch: true, isMobile: true, … })
+  const ctx = await browser.newContext(Object.assign({
     serviceWorkers: 'block',
     viewport: opts.viewport || { width: 1400, height: 900 },
     timezoneId: opts.timezoneId || 'Asia/Dubai',
     acceptDownloads: true,
-  });
+  }, opts.context || {}));
   const errors = [];
   let page = null;
   await ctx.exposeFunction('__mockDb', (s) => JSON.stringify(handleAndBroadcast(db, JSON.parse(s), page)));

@@ -1374,6 +1374,9 @@ html[data-skin="harbour"] .vcard[data-sts]:hover,html[data-skin="harbour"] .tli.
 .flatpickr-months .flatpickr-month{background:var(--ink-solid)}
 .flatpickr-current-month,.flatpickr-weekday,.flatpickr-weekdays{color:#fff}
 .flatpickr-day.today{border-color:var(--azure)}
+/* a day that cannot be picked, and the days of the neighbouring months, must look it (also in the Harbour skin) */
+html .flatpickr-calendar .flatpickr-day.flatpickr-disabled,html .flatpickr-calendar .flatpickr-day.flatpickr-disabled:hover{color:var(--muted);opacity:.38;text-decoration:line-through;cursor:not-allowed;background:transparent;border-color:transparent}
+html .flatpickr-calendar .flatpickr-day:is(.prevMonthDay,.nextMonthDay):not(.selected):not(.startRange):not(.endRange):not(.inRange):not(.flatpickr-disabled){opacity:.45}
 
 /* ════════════════════════════════════════
    CI SECTION

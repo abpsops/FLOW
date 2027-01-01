@@ -22,14 +22,14 @@ function openBtrFromPicker() {
   const inp = document.getElementById('btr-from');
   if (!inp) return;
   if (_btrFromPicker) { _btrFromPicker.open(); return; }
-  _btrFromPicker = flatpickr(inp, { dateFormat: 'j M Y', allowInput: false, disableMobile: true, minDate: '2026-01-01', onReady(_,__,fp){ fp.open(); } });
+  _btrFromPicker = flatpickr(inp, { dateFormat: 'j M Y', allowInput: false, disableMobile: true, minDate: _FP_MIN_DATE, onReady(_,__,fp){ fp.open(); } });
   _btrFromPicker.open();
 }
 function openBtrToPicker() {
   const inp = document.getElementById('btr-to');
   if (!inp) return;
   if (_btrToPicker) { _btrToPicker.open(); return; }
-  _btrToPicker = flatpickr(inp, { dateFormat: 'j M Y', allowInput: false, disableMobile: true, minDate: '2026-01-01', onReady(_,__,fp){ fp.open(); } });
+  _btrToPicker = flatpickr(inp, { dateFormat: 'j M Y', allowInput: false, disableMobile: true, minDate: _FP_MIN_DATE, onReady(_,__,fp){ fp.open(); } });
   _btrToPicker.open();
 }
 
